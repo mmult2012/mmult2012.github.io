@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>随身词典（跨设备同步版）</title>
   <style>
     :root {
@@ -30,7 +33,9 @@
       margin-bottom: 12px;
       flex-wrap: wrap;
     }
+    .title-wrap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     h1 { margin: 0; font-size: 20px; }
+    .ver { font-size: 11px; color: var(--muted); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
       border: 1px solid var(--border);
@@ -74,6 +79,7 @@
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 12px;
+      transition: border-color 0.2s ease;
     }
     .panel.show { display: block; }
     .panel input, .panel textarea {
@@ -92,6 +98,12 @@
       border-radius: 10px;
       padding: 12px 14px;
       margin-bottom: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .card:hover, .card:focus-visible {
+      border-color: var(--primary);
+      outline: none;
     }
     .card-top {
       display: flex;
@@ -119,7 +131,10 @@
 <body>
   <div class="app">
     <div class="header">
-      <h1>随身词典（跨设备同步）</h1>
+      <div class="title-wrap">
+        <h1>随身词典（跨设备同步）</h1>
+        <span class="ver" id="buildVer">build: edit-v3</span>
+      </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
         <button type="button" id="openAddBtn">+ 新增/更新</button>
@@ -130,7 +145,7 @@
     <input id="q" class="search" type="search" placeholder="搜索日语、中文、拼音或备注..." />
 
     <div class="meta">
-      <span id="status">未配置同步链接</span>
+      <span id="status">未配置同步链接（点击词条或“修改”可编辑）</span>
       <button type="button" id="clearCacheBtn">清空本地缓存</button>
     </div>
 
@@ -146,7 +161,7 @@
     </div>
 
     <div id="addPanel" class="panel">
-      <div class="panel-title">新增或更新词条（同名日文将覆盖原 Sheets 行）</div>
+      <div class="panel-title" id="addPanelTitle">新增或更新词条（同名日文将覆盖原 Sheets 行）</div>
       <input id="inJp" placeholder="日文词条（必填）" />
       <input id="inCn" placeholder="中文释义（必填）" />
       <input id="inPy" placeholder="拼音（可选）" />
@@ -162,6 +177,7 @@
 
   <script>
     (function () {
+      const BUILD_TAG = "edit-v3";
       const KEYS = {
         csvUrl: "dict_sync_csv_url_v1",
         gasUrl: "dict_sync_gas_url_v1",
@@ -173,6 +189,8 @@
 
       let remoteWords = [];
       let pendingWords = [];
+      let renderedWords = [];
+      let editingOriginalJp = "";
 
       const safeStr = (v) => (v == null ? "" : String(v));
       const norm = (v) => safeStr(v).normalize("NFKC").trim().toLowerCase();
@@ -214,10 +232,20 @@
         };
       }
 
-      function togglePanel(id) {
+      function clearAddForm() {
+        ["inJp", "inCn", "inPy", "inNote"].forEach((id) => {
+          document.getElementById(id).value = "";
+        });
+        editingOriginalJp = "";
+        document.getElementById("addPanelTitle").textContent =
+          "新增或更新词条（同名日文将覆盖原 Sheets 行）";
+      }
+
+      function togglePanel(id, options = {}) {
         const target = document.getElementById(id);
         if (!target) return;
-        const shouldOpen = !target.classList.contains("show");
+        const forceOpen = typeof options.forceOpen === "boolean" ? options.forceOpen : null;
+        const shouldOpen = forceOpen !== null ? forceOpen : !target.classList.contains("show");
         document.querySelectorAll(".panel").forEach((p) => p.classList.remove("show"));
         if (shouldOpen) {
           target.classList.add("show");
@@ -226,7 +254,28 @@
             document.getElementById("csvUrlInput").value = cfg.csvUrl;
             document.getElementById("gasUrlInput").value = cfg.gasUrl;
             document.getElementById("gasTokenInput").value = cfg.gasToken;
+          } else if (id === "addPanel") {
+            document.getElementById("inJp").focus();
           }
+        }
+      }
+
+      function openEditWord(word) {
+        if (!word) return;
+        editingOriginalJp = word.jp;
+        const panel = document.getElementById("addPanel");
+        document.getElementById("addPanelTitle").textContent =
+          `修改词条：${word.jp}（保存将覆盖同名 Sheets 行）`;
+        document.getElementById("inJp").value = word.jp;
+        document.getElementById("inCn").value = word.cn;
+        document.getElementById("inPy").value = word.py || "";
+        document.getElementById("inNote").value = word.note || "";
+        togglePanel("addPanel", { forceOpen: true });
+        setStatus(`正在修改「${word.jp}」`);
+        if (panel) {
+          panel.style.borderColor = "var(--primary)";
+          panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          setTimeout(() => { panel.style.borderColor = ""; }, 1200);
         }
       }
 
@@ -234,7 +283,7 @@
         writeStorage(KEYS.csvUrl, document.getElementById("csvUrlInput").value.trim());
         writeStorage(KEYS.gasUrl, document.getElementById("gasUrlInput").value.trim());
         writeStorage(KEYS.gasToken, document.getElementById("gasTokenInput").value.trim());
-        togglePanel("cfgPanel");
+        togglePanel("cfgPanel", { forceOpen: false });
         syncFromSheets();
       }
 
@@ -289,16 +338,25 @@
           .filter((w) => w.jp && w.cn);
       }
 
-      async function syncFromSheets() {
+      function buildCacheBustedUrl(url) {
+        const sep = url.includes("?") ? "&" : "?";
+        return `${url}${sep}_t=${Date.now()}`;
+      }
+
+      function wait(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function syncFromSheets({ silent = false } = {}) {
         const { csvUrl } = getConfig();
         if (!csvUrl) {
-          setStatus("未配置 CSV 链接；点击“设置链接”即可跨设备同步");
+          if (!silent) setStatus("未配置 CSV 链接；点击“设置链接”即可跨设备同步");
           render();
-          return;
+          return false;
         }
-        setStatus("正在同步表格...");
+        if (!silent) setStatus("正在同步表格...");
         try {
-          const res = await fetch(csvUrl, { cache: "no-store" });
+          const res = await fetch(buildCacheBustedUrl(csvUrl), { cache: "no-store" });
           if (!res.ok) throw new Error("HTTP " + res.status);
           const text = await res.text();
           remoteWords = rowsToWords(parseCSV(text));
@@ -306,10 +364,13 @@
           writeStorage(KEYS.cache, JSON.stringify(remoteWords));
           writeStorage(KEYS.syncTime, now);
           setStatus(`已同步 ${remoteWords.length} 条（${now}）`);
+          render();
+          return true;
         } catch (err) {
           setStatus(`同步失败，已回退缓存（${err.message}）`);
+          render();
+          return false;
         }
-        render();
       }
 
       async function pushWordToSheets(word) {
@@ -320,8 +381,45 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ ...word, token: gasToken })
         });
+        const rawText = await res.text();
         if (!res.ok) throw new Error("HTTP " + res.status);
-        return await res.json();
+        try {
+          return JSON.parse(rawText);
+        } catch (_) {
+          throw new Error("GAS 返回非 JSON（请检查权限是否为 Anyone 或是否已部署新版本）");
+        }
+      }
+
+      async function pollUntilSynced(targetWord, delays = [1500, 3000, 5000, 8000]) {
+        const targetJp = norm(targetWord.jp);
+        const targetCn = norm(targetWord.cn);
+        const targetPy = norm(targetWord.py);
+        const targetNote = norm(targetWord.note);
+
+        for (let i = 0; i < delays.length; i++) {
+          setStatus(`已写入表格，等待 CSV 缓存刷新（第 ${i + 1}/${delays.length} 次检查）...`);
+          await wait(delays[i]);
+          const ok = await syncFromSheets({ silent: true });
+          if (!ok) continue;
+
+          const found = remoteWords.some(
+            (w) =>
+              norm(w.jp) === targetJp &&
+              norm(w.cn) === targetCn &&
+              norm(w.py) === targetPy &&
+              norm(w.note) === targetNote
+          );
+          if (found) {
+            pendingWords = pendingWords.filter((w) => norm(w.jp) !== targetJp);
+            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
+            setStatus(`已同步最新词条「${targetWord.jp}」（共 ${remoteWords.length} 条）`);
+            render();
+            return true;
+          }
+        }
+
+        setStatus("已写入表格，但 CSV 缓存仍在延迟；修改已暂存显示，稍后再点“同步表格”");
+        return false;
       }
 
       async function addWord() {
@@ -334,11 +432,24 @@
           return;
         }
 
-        const item = { jp, cn, py, note, source: "pending" };
+        const prevJp = editingOriginalJp;
+        const item = {
+          jp,
+          cn,
+          py,
+          note,
+          originalJp: prevJp || undefined,
+          source: "pending"
+        };
+
+        pendingWords = pendingWords.filter(
+          (w) => norm(w.jp) !== norm(jp) && (!prevJp || norm(w.jp) !== norm(prevJp))
+        );
         pendingWords.unshift(item);
         writeStorage(KEYS.pending, JSON.stringify(pendingWords));
-        ["inJp", "inCn", "inPy", "inNote"].forEach((id) => { document.getElementById(id).value = ""; });
-        togglePanel("addPanel");
+
+        clearAddForm();
+        togglePanel("addPanel", { forceOpen: false });
         render();
 
         const btn = document.getElementById("saveWordBtn");
@@ -348,9 +459,7 @@
           if (result && result.skipped) {
             setStatus("已暂存本地（未配置 GAS 写入链接）");
           } else if (result && result.ok) {
-            pendingWords = pendingWords.filter((w) => !(w.jp === item.jp && w.cn === item.cn && w.note === item.note));
-            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
-            await syncFromSheets();
+            await pollUntilSynced(item);
           } else {
             setStatus(`已暂存本地，写入失败（${(result && result.error) || "未知错误"}）`);
           }
@@ -362,9 +471,11 @@
       }
 
       function getMergedWords() {
+        const pendingKeys = new Set(pendingWords.map((w) => norm(w.jp)));
+        const filteredRemote = remoteWords.filter((w) => !pendingKeys.has(norm(w.jp)));
         return [
           ...pendingWords.map((w, i) => ({ ...w, _pendingIdx: i })),
-          ...remoteWords
+          ...filteredRemote
         ];
       }
 
@@ -376,19 +487,19 @@
 
       function render() {
         const q = norm(document.getElementById("q")?.value);
-        const filtered = getMergedWords().filter((w) => {
+        renderedWords = getMergedWords().filter((w) => {
           if (!q) return true;
           return [w.jp, w.cn, w.py, w.note].some((v) => norm(v).includes(q));
         });
 
         const list = document.getElementById("list");
-        if (!filtered.length) {
+        if (!renderedWords.length) {
           list.innerHTML = '<div class="empty">暂无词条；请先点击“设置链接”填入 Google 表格 CSV 地址并同步</div>';
           return;
         }
 
-        list.innerHTML = filtered.map((w) => `
-          <div class="card">
+        list.innerHTML = renderedWords.map((w, renderIdx) => `
+          <div class="card" role="button" tabindex="0" data-render-idx="${renderIdx}">
             <div class="card-top">
               <div class="jp">${escapeHtml(w.jp)}</div>
               <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
@@ -396,38 +507,75 @@
             <div class="cn">${escapeHtml(w.cn)}</div>
             ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
             ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
-            ${w.source === "pending"
-              ? `<div class="card-actions"><button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button></div>`
-              : ""}
+            <div class="card-actions">
+              <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
+              ${w.source === "pending"
+                ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
+                : ""}
+            </div>
           </div>
         `).join("");
       }
 
+      const listEl = document.getElementById("list");
+      listEl.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const card = e.target.closest(".card[data-render-idx]");
+        if (!card || e.target.closest("button")) return;
+        e.preventDefault();
+        const idx = Number(card.dataset.renderIdx);
+        if (!Number.isNaN(idx) && renderedWords[idx]) {
+          openEditWord(renderedWords[idx]);
+        }
+      });
+
       document.addEventListener("click", (e) => {
         const btn = e.target.closest("button");
-        if (!btn) return;
-        switch (btn.id) {
-          case "syncBtn": return syncFromSheets();
-          case "openAddBtn": return togglePanel("addPanel");
-          case "openCfgBtn": return togglePanel("cfgPanel");
-          case "cancelCfgBtn": return togglePanel("cfgPanel");
-          case "saveCfgBtn": return saveConfig();
-          case "cancelAddBtn": return togglePanel("addPanel");
-          case "saveWordBtn": return addWord();
-          case "clearCacheBtn":
-            remoteWords = [];
-            pendingWords = [];
-            [KEYS.cache, KEYS.pending, KEYS.syncTime].forEach((k) => localStorage.removeItem(k));
-            setStatus("已清空本地缓存");
-            render();
+        if (btn) {
+          switch (btn.id) {
+            case "syncBtn": return syncFromSheets();
+            case "openAddBtn":
+              clearAddForm();
+              return togglePanel("addPanel");
+            case "openCfgBtn": return togglePanel("cfgPanel");
+            case "cancelCfgBtn": return togglePanel("cfgPanel", { forceOpen: false });
+            case "saveCfgBtn": return saveConfig();
+            case "cancelAddBtn":
+              clearAddForm();
+              return togglePanel("addPanel", { forceOpen: false });
+            case "saveWordBtn": return addWord();
+            case "clearCacheBtn":
+              remoteWords = [];
+              pendingWords = [];
+              editingOriginalJp = "";
+              [KEYS.cache, KEYS.pending, KEYS.syncTime].forEach((k) => localStorage.removeItem(k));
+              setStatus("已清空本地缓存");
+              render();
+              return;
+          }
+          if (btn.classList.contains("edit-word-btn")) {
+            const idx = Number(btn.dataset.idx);
+            if (!Number.isNaN(idx) && renderedWords[idx]) {
+              openEditWord(renderedWords[idx]);
+            }
             return;
+          }
+          if (btn.classList.contains("del-pending-btn")) {
+            const idx = Number(btn.dataset.idx);
+            if (!Number.isNaN(idx)) {
+              pendingWords.splice(idx, 1);
+              writeStorage(KEYS.pending, JSON.stringify(pendingWords));
+              render();
+            }
+            return;
+          }
         }
-        if (btn.classList.contains("del-pending-btn")) {
-          const idx = Number(btn.dataset.idx);
-          if (!Number.isNaN(idx)) {
-            pendingWords.splice(idx, 1);
-            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
-            render();
+
+        const card = e.target.closest(".card[data-render-idx]");
+        if (card) {
+          const idx = Number(card.dataset.renderIdx);
+          if (!Number.isNaN(idx) && renderedWords[idx]) {
+            openEditWord(renderedWords[idx]);
           }
         }
       });
@@ -436,6 +584,7 @@
       qInput.addEventListener("input", render);
       qInput.addEventListener("compositionend", render);
 
+      document.getElementById("buildVer").textContent = `build: ${BUILD_TAG}`;
       remoteWords = readJson(KEYS.cache, []);
       pendingWords = readJson(KEYS.pending, []);
       const lastSync = readStorage(KEYS.syncTime, "");
