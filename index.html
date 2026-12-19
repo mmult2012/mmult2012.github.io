@@ -51,17 +51,27 @@
       border-color: var(--primary);
       color: #fff;
     }
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
     .search {
-      width: 100%;
+      flex: 1;
       padding: 12px 14px;
       font-size: 16px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--card);
-      margin-bottom: 10px;
       outline: none;
     }
     .search:focus { border-color: var(--primary); }
+    .quick-save-btn {
+      white-space: nowrap;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
     .meta {
       display: flex;
       justify-content: space-between;
@@ -133,19 +143,22 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v3</span>
+        <span class="ver" id="buildVer">build: edit-v4</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
-        <button type="button" id="openAddBtn">+ 新增/更新</button>
+        <button type="button" id="openAddBtn">+ 快速存词</button>
         <button type="button" id="openCfgBtn">设置链接</button>
       </div>
     </div>
 
-    <input id="q" class="search" type="search" placeholder="搜索日语、中文、拼音或备注..." />
+    <div class="search-row">
+      <input id="q" class="search" type="search" placeholder="输入日文查询（回车或点右侧可直接保存）..." />
+      <button type="button" class="primary quick-save-btn" id="quickSaveBtn">直接保存</button>
+    </div>
 
     <div class="meta">
-      <span id="status">未配置同步链接（点击词条或“修改”可编辑）</span>
+      <span id="status">只填日文即可保存与查询；点击词条或“修改”可编辑</span>
       <button type="button" id="clearCacheBtn">清空本地缓存</button>
     </div>
 
@@ -161,10 +174,10 @@
     </div>
 
     <div id="addPanel" class="panel">
-      <div class="panel-title" id="addPanelTitle">新增或更新词条（同名日文将覆盖原 Sheets 行）</div>
-      <input id="inJp" placeholder="日文词条（必填）" />
-      <input id="inCn" placeholder="中文释义（必填）" />
-      <input id="inPy" placeholder="拼音（可选）" />
+      <div class="panel-title" id="addPanelTitle">新增或更新词条（仅填日文即可保存）</div>
+      <input id="inJp" placeholder="日文词条（必填，如：エモい）" />
+      <input id="inCn" placeholder="中文释义（可选，留空自动记为“待补充释义”）" />
+      <input id="inPy" placeholder="拼音/读音（可选）" />
       <textarea id="inNote" rows="2" placeholder="备注/例句（可选）"></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" id="cancelAddBtn">取消</button>
@@ -177,7 +190,8 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v3";
+      const BUILD_TAG = "edit-v4";
+      const DEFAULT_CN = "待补充释义";
       const KEYS = {
         csvUrl: "dict_sync_csv_url_v1",
         gasUrl: "dict_sync_gas_url_v1",
@@ -238,7 +252,7 @@
         });
         editingOriginalJp = "";
         document.getElementById("addPanelTitle").textContent =
-          "新增或更新词条（同名日文将覆盖原 Sheets 行）";
+          "新增或更新词条（仅填日文即可保存）";
       }
 
       function togglePanel(id, options = {}) {
@@ -267,7 +281,7 @@
         document.getElementById("addPanelTitle").textContent =
           `修改词条：${word.jp}（保存将覆盖同名 Sheets 行）`;
         document.getElementById("inJp").value = word.jp;
-        document.getElementById("inCn").value = word.cn;
+        document.getElementById("inCn").value = word.cn === DEFAULT_CN ? "" : word.cn;
         document.getElementById("inPy").value = word.py || "";
         document.getElementById("inNote").value = word.note || "";
         togglePanel("addPanel", { forceOpen: true });
@@ -328,14 +342,18 @@
         const idxNote = findCol(["note", "备注", "例句"], 3);
 
         return rows.slice(1)
-          .map((r) => ({
-            jp: safeStr(r[idxJp]).trim(),
-            cn: safeStr(r[idxCn]).trim(),
-            py: safeStr(r[idxPy]).trim(),
-            note: safeStr(r[idxNote]).trim(),
-            source: "sheets"
-          }))
-          .filter((w) => w.jp && w.cn);
+          .map((r) => {
+            const jp = safeStr(r[idxJp]).trim();
+            const cn = safeStr(r[idxCn]).trim() || DEFAULT_CN;
+            return {
+              jp,
+              cn,
+              py: safeStr(r[idxPy]).trim(),
+              note: safeStr(r[idxNote]).trim(),
+              source: "sheets"
+            };
+          })
+          .filter((w) => w.jp);
       }
 
       function buildCacheBustedUrl(url) {
@@ -350,7 +368,7 @@
       async function syncFromSheets({ silent = false } = {}) {
         const { csvUrl } = getConfig();
         if (!csvUrl) {
-          if (!silent) setStatus("未配置 CSV 链接；点击“设置链接”即可跨设备同步");
+          if (!silent) setStatus("未配置 CSV 链接；输入日文仍可本地保存与查询");
           render();
           return false;
         }
@@ -418,32 +436,31 @@
           }
         }
 
-        setStatus("已写入表格，但 CSV 缓存仍在延迟；修改已暂存显示，稍后再点“同步表格”");
+        setStatus("已写入表格，但 CSV 缓存仍在延迟；词条已暂存显示，稍后再点“同步表格”");
         return false;
       }
 
-      async function addWord() {
-        const jp = safeStr(document.getElementById("inJp").value).trim();
-        const cn = safeStr(document.getElementById("inCn").value).trim();
-        const py = safeStr(document.getElementById("inPy").value).trim();
-        const note = safeStr(document.getElementById("inNote").value).trim();
-        if (!jp || !cn) {
-          alert("请至少填写日文词条和中文释义");
+      async function saveWordPayload({ jp, cn = "", py = "", note = "", originalJp = "" }) {
+        const cleanJp = safeStr(jp).trim();
+        if (!cleanJp) {
+          alert("请至少输入一个日文词条");
           return;
         }
+        const cleanCn = safeStr(cn).trim() || DEFAULT_CN;
+        const cleanPy = safeStr(py).trim();
+        const cleanNote = safeStr(note).trim();
 
-        const prevJp = editingOriginalJp;
         const item = {
-          jp,
-          cn,
-          py,
-          note,
-          originalJp: prevJp || undefined,
+          jp: cleanJp,
+          cn: cleanCn,
+          py: cleanPy,
+          note: cleanNote,
+          originalJp: originalJp || undefined,
           source: "pending"
         };
 
         pendingWords = pendingWords.filter(
-          (w) => norm(w.jp) !== norm(jp) && (!prevJp || norm(w.jp) !== norm(prevJp))
+          (w) => norm(w.jp) !== norm(cleanJp) && (!originalJp || norm(w.jp) !== norm(originalJp))
         );
         pendingWords.unshift(item);
         writeStorage(KEYS.pending, JSON.stringify(pendingWords));
@@ -453,11 +470,13 @@
         render();
 
         const btn = document.getElementById("saveWordBtn");
-        btn.disabled = true;
+        const quickBtn = document.getElementById("quickSaveBtn");
+        if (btn) btn.disabled = true;
+        if (quickBtn) quickBtn.disabled = true;
         try {
           const result = await pushWordToSheets(item);
           if (result && result.skipped) {
-            setStatus("已暂存本地（未配置 GAS 写入链接）");
+            setStatus(`已保存「${cleanJp}」到本地（未配置 GAS 写入链接）`);
           } else if (result && result.ok) {
             await pollUntilSynced(item);
           } else {
@@ -466,8 +485,30 @@
         } catch (err) {
           setStatus(`已暂存本地，写入失败（${err.message}）`);
         } finally {
-          btn.disabled = false;
+          if (btn) btn.disabled = false;
+          if (quickBtn) quickBtn.disabled = false;
         }
+      }
+
+      async function addWord() {
+        await saveWordPayload({
+          jp: document.getElementById("inJp").value,
+          cn: document.getElementById("inCn").value,
+          py: document.getElementById("inPy").value,
+          note: document.getElementById("inNote").value,
+          originalJp: editingOriginalJp
+        });
+      }
+
+      async function quickSaveFromQuery() {
+        const qInput = document.getElementById("q");
+        const jp = safeStr(qInput.value).trim();
+        if (!jp) {
+          qInput.focus();
+          setStatus("先在搜索框输入一个日文词条再点“直接保存”");
+          return;
+        }
+        await saveWordPayload({ jp });
       }
 
       function getMergedWords() {
@@ -494,7 +535,9 @@
 
         const list = document.getElementById("list");
         if (!renderedWords.length) {
-          list.innerHTML = '<div class="empty">暂无词条；请先点击“设置链接”填入 Google 表格 CSV 地址并同步</div>';
+          list.innerHTML = q
+            ? `<div class="empty">未查到「${escapeHtml(document.getElementById("q").value.trim())}」；点右上角“直接保存”即可存入</div>`
+            : '<div class="empty">暂无词条；输入日文即可保存，或点“设置链接”同步表格</div>';
           return;
         }
 
@@ -534,6 +577,7 @@
         if (btn) {
           switch (btn.id) {
             case "syncBtn": return syncFromSheets();
+            case "quickSaveBtn": return quickSaveFromQuery();
             case "openAddBtn":
               clearAddForm();
               return togglePanel("addPanel");
@@ -583,6 +627,12 @@
       const qInput = document.getElementById("q");
       qInput.addEventListener("input", render);
       qInput.addEventListener("compositionend", render);
+      qInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && renderedWords.length === 0 && safeStr(qInput.value).trim()) {
+          e.preventDefault();
+          quickSaveFromQuery();
+        }
+      });
 
       document.getElementById("buildVer").textContent = `build: ${BUILD_TAG}`;
       remoteWords = readJson(KEYS.cache, []);
