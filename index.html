@@ -226,7 +226,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v11</span>
+        <span class="ver" id="buildVer">build: edit-v12</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -313,8 +313,13 @@
   </div>
 
   <script>
+    window.addEventListener("error", (ev) => {
+      const el = document.getElementById("status");
+      if (el) el.textContent = "脚本错误：" + (ev.message || "未知错误");
+    });
+
     (function () {
-      const BUILD_TAG = "edit-v11";
+      const BUILD_TAG = "edit-v12";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
         red: { label: "易混淆", badgeClass: "badge-red", cardClass: "", rank: 1 },
@@ -610,13 +615,8 @@
             }
             setStatus(`正在联网翻译（中→日）：${srcCn}...`);
             const ja = await translateText(srcCn, "zh-CN", "ja");
-            if (!jp) {
-              jpInput.value = ja;
-              setStatus(`快速存词状态下 jp 为空，已填入日文：${ja}`);
-            } else {
-              jpInput.value = ja;
-              setStatus(`已更新日文词条为：${ja}`);
-            }
+            jpInput.value = ja;
+            setStatus(jp ? `已更新日文词条为：${ja}` : `jp 为空，已填入日文：${ja}`);
           } else if (mode === "ja2en") {
             const srcJp = jp || safeStr(qInput.value).trim();
             if (!srcJp) {
@@ -697,4 +697,308 @@
           }
           return fallback;
         };
-        const idxJp = findCol(["jp", "日文", "日语"], 0
+        const idxJp = findCol(["jp", "日文", "日语"], 0);
+        const idxCn = findCol(["cn", "中文", "释义"], 1);
+        const idxPy = findCol(["py", "拼音"], 2);
+        const idxNote = findCol(["note", "备注", "例句"], 3);
+        const idxTag = findCol(["tag", "标签", "颜色"], 4);
+
+        return rows.slice(1)
+          .map((r) => {
+            const jp = safeStr(r[idxJp]).trim();
+            const cn = safeStr(r[idxCn]).trim() || DEFAULT_CN;
+            return {
+              jp,
+              cn,
+              py: safeStr(r[idxPy]).trim(),
+              note: safeStr(r[idxNote]).trim(),
+              tag: normalizeTag(r[idxTag]),
+              source: "sheets"
+            };
+          })
+          .filter((w) => w.jp);
+      }
+
+      function buildCacheBustedUrl(url) {
+        const sep = url.includes("?") ? "&" : "?";
+        return `${url}${sep}_t=${Date.now()}`;
+      }
+
+      function wait(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function syncFromGas(gasUrl) {
+        const res = await fetch(buildCacheBustedUrl(gasUrl), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (!data || !data.ok || !Array.isArray(data.words)) {
+          throw new Error((data && data.error) || "GAS 返回格式异常");
+        }
+        return data.words.map((w) => ({
+          jp: safeStr(w.jp).trim(),
+          cn: safeStr(w.cn).trim() || DEFAULT_CN,
+          py: safeStr(w.py).trim(),
+          note: safeStr(w.note).trim(),
+          tag: normalizeTag(w.tag),
+          source: "sheets"
+        })).filter((w) => w.jp);
+      }
+
+      async function syncFromSheets({ silent = false } = {}) {
+        const { gasUrl, csvUrl } = getConfig();
+        if (!gasUrl && !csvUrl) {
+          if (!silent) setStatus("未配置同步链接；输入日文仍可本地保存与查询");
+          render();
+          return false;
+        }
+        if (!silent) setStatus("正在同步...");
+        try {
+          let words = [];
+          let via = "GAS";
+          if (gasUrl) {
+            words = await syncFromGas(gasUrl);
+          } else {
+            via = "CSV";
+            const res = await fetch(buildCacheBustedUrl(csvUrl), { cache: "no-store" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            words = rowsToWords(parseCSV(await res.text()));
+          }
+          remoteWords = words;
+          const now = new Date().toLocaleString();
+          writeStorage(KEYS.cache, JSON.stringify(remoteWords));
+          writeStorage(KEYS.syncTime, now);
+          setStatus(`已通过 ${via} 同步 ${remoteWords.length} 条（${now}）`);
+          render();
+          return true;
+        } catch (err) {
+          setStatus(`同步失败，已回退缓存（${err.message}）`);
+          render();
+          return false;
+        }
+      }
+
+      async function pushWordToSheets(word) {
+        const { gasUrl, gasToken } = getConfig();
+        if (!gasUrl) return { ok: false, skipped: true };
+        const res = await fetch(gasUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ ...word, token: gasToken })
+        });
+        const rawText = await res.text();
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        try {
+          return JSON.parse(rawText);
+        } catch (_) {
+          throw new Error("GAS 返回非 JSON（请检查权限是否为 Anyone 或是否已部署新版本）");
+        }
+      }
+
+      async function pollUntilSynced(targetWord, delays = [600, 1500, 3000]) {
+        const { gasUrl } = getConfig();
+        const targetJp = norm(targetWord.jp);
+        const targetCn = norm(targetWord.cn);
+        const targetPy = norm(targetWord.py);
+        const targetNote = norm(targetWord.note);
+        const targetTag = normalizeTag(targetWord.tag);
+
+        const attempts = gasUrl ? [0, ...delays] : delays;
+        for (let i = 0; i < attempts.length; i++) {
+          if (attempts[i] > 0) await wait(attempts[i]);
+          const ok = await syncFromSheets({ silent: true });
+          if (!ok) continue;
+
+          const found = remoteWords.some(
+            (w) =>
+              norm(w.jp) === targetJp &&
+              norm(w.cn) === targetCn &&
+              norm(w.py) === targetPy &&
+              norm(w.note) === targetNote &&
+              normalizeTag(w.tag) === targetTag
+          );
+          if (found) {
+            pendingWords = pendingWords.filter((w) => norm(w.jp) !== targetJp);
+            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
+            setStatus(`已同步最新词条「${targetWord.jp}」（共 ${remoteWords.length} 条）`);
+            render();
+            return true;
+          }
+        }
+
+        setStatus("已写入表格，暂存显示中；可稍后再点“同步表格”");
+        return false;
+      }
+
+      async function saveWordPayload({ jp, cn = "", py = "", note = "", tag = "none", originalJp = "" }) {
+        const cleanJp = safeStr(jp).trim();
+        if (!cleanJp) {
+          alert("请至少输入一个日文词条（或先用“中→日”填入）");
+          return;
+        }
+        const cleanCn = safeStr(cn).trim() || DEFAULT_CN;
+        const cleanPy = safeStr(py).trim();
+        const cleanNote = safeStr(note).trim();
+        const cleanTag = normalizeTag(tag);
+
+        const item = {
+          jp: cleanJp,
+          cn: cleanCn,
+          py: cleanPy,
+          note: cleanNote,
+          tag: cleanTag,
+          originalJp: originalJp || undefined,
+          source: "pending"
+        };
+
+        pendingWords = pendingWords.filter(
+          (w) => norm(w.jp) !== norm(cleanJp) && (!originalJp || norm(w.jp) !== norm(originalJp))
+        );
+        pendingWords.unshift(item);
+        writeStorage(KEYS.pending, JSON.stringify(pendingWords));
+
+        clearAddForm();
+        togglePanel("addPanel", { forceOpen: false });
+        render();
+
+        const btn = document.getElementById("saveWordBtn");
+        const quickBtn = document.getElementById("quickSaveBtn");
+        if (btn) btn.disabled = true;
+        if (quickBtn) quickBtn.disabled = true;
+        try {
+          const result = await pushWordToSheets(item);
+          if (result && result.skipped) {
+            setStatus(`已保存「${cleanJp}」到本地（未配置 GAS 写入链接）`);
+          } else if (result && result.ok) {
+            await pollUntilSynced(item);
+          } else {
+            setStatus(`已暂存本地，写入失败（${(result && result.error) || "未知错误"}）`);
+          }
+        } catch (err) {
+          setStatus(`已暂存本地，写入失败（${err.message}）`);
+        } finally {
+          if (btn) btn.disabled = false;
+          if (quickBtn) quickBtn.disabled = false;
+        }
+      }
+
+      async function addWord() {
+        mergeRedDraftsIntoFields();
+        await saveWordPayload({
+          jp: document.getElementById("inJp").value,
+          cn: document.getElementById("inCn").value,
+          py: document.getElementById("inPy").value,
+          note: document.getElementById("inNote").value,
+          tag: document.getElementById("inTag").value,
+          originalJp: editingOriginalJp
+        });
+      }
+
+      async function quickSaveFromQuery() {
+        const qInput = document.getElementById("q");
+        const raw = safeStr(qInput.value).trim();
+        if (!raw) {
+          qInput.focus();
+          setStatus("先在搜索框输入内容再点“直接保存”");
+          return;
+        }
+        await saveWordPayload({ jp: raw });
+      }
+
+      function getMergedWords() {
+        const pendingKeys = new Set(pendingWords.map((w) => norm(w.jp)));
+        const filteredRemote = remoteWords.filter((w) => !pendingKeys.has(norm(w.jp)));
+        return [
+          ...pendingWords.map((w, i) => ({ ...w, _pendingIdx: i })),
+          ...filteredRemote
+        ];
+      }
+
+      function escapeHtml(s) {
+        return safeStr(s).replace(/[&<>"']/g, (m) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[m]));
+      }
+
+      function render() {
+        const q = norm(document.getElementById("q")?.value);
+        const includeMastered = shouldShowMastered(Boolean(q));
+        syncMasteredCheckbox();
+
+        const merged = getMergedWords();
+        const hiddenMasteredCount = activeTagFilter === "all" && !q
+          ? merged.filter((w) => normalizeTag(w.tag) === "gray").length
+          : 0;
+
+        renderedWords = merged
+          .filter((w) => {
+            const wordTag = normalizeTag(w.tag);
+            if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
+            if (!includeMastered && wordTag === "gray") return false;
+            if (!q) return true;
+            const tagLabel = (TAG_META[wordTag] && TAG_META[wordTag].label) || "";
+            return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
+          })
+          .map((w, idx) => ({ w, idx }))
+          .sort((a, b) => {
+            const diff = getSortPriority(a.w) - getSortPriority(b.w);
+            return diff !== 0 ? diff : a.idx - b.idx;
+          })
+          .map((entry) => entry.w);
+
+        const list = document.getElementById("list");
+        if (!renderedWords.length) {
+          const tip = hiddenMasteredCount > 0
+            ? `已隐藏 ${hiddenMasteredCount} 条已掌握词条；可勾选“显示已掌握”查看`
+            : "暂无词条；输入日文即可保存，或点“设置链接”同步表格";
+          list.innerHTML = q
+            ? `<div class="empty">未查到「${escapeHtml(document.getElementById("q").value.trim())}」；点右上角“直接保存”即可存入</div>`
+            : `<div class="empty">${tip}</div>`;
+          return;
+        }
+
+        const hiddenNotice = !includeMastered && hiddenMasteredCount > 0
+          ? `<div class="meta"><span>已默认隐藏 ${hiddenMasteredCount} 条已掌握词条</span></div>`
+          : "";
+
+        list.innerHTML = hiddenNotice + renderedWords.map((w, renderIdx) => {
+          const missingCn = isMissingCn(w.cn);
+          const tagKey = normalizeTag(w.tag);
+          const meta = TAG_META[tagKey] || null;
+          const tagBadge = meta && meta.label
+            ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>`
+            : "";
+          return `
+            <div class="card ${meta?.cardClass || ""}" role="button" tabindex="0" data-render-idx="${renderIdx}">
+              <div class="card-top">
+                <div class="jp${missingCn ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
+                <div class="badges">
+                  ${tagBadge}
+                  <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
+                </div>
+              </div>
+              ${missingCn ? "" : `<div class="cn">${escapeHtml(w.cn)}</div>`}
+              ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
+              ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
+              <div class="card-actions">
+                <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
+                ${missingCn ? `<button type="button" class="translate-word-btn" data-idx="${renderIdx}">联网翻译</button>` : ""}
+                ${w.source === "pending"
+                  ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
+                  : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // 直接绑定核心按钮
+      document.getElementById("syncBtn").addEventListener("click", () => syncFromSheets());
+      document.getElementById("quickSaveBtn").addEventListener("click", quickSaveFromQuery);
+      document.getElementById("openAddBtn").addEventListener("click", () => {
+        clearAddForm();
+        togglePanel("addPanel");
+      });
+      document.getElementById("openCfgBtn").addEventListener("click", () => togglePanel("cfgPanel"));
+      document.getElementById("cancelCfgBtn").addEventListener("click", () => togglePanel("cfgPanel", { forceOpen: false }));
+      document.getElementById("saveCfgBtn").addEventListener("
