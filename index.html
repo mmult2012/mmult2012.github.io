@@ -173,7 +173,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v6</span>
+        <span class="ver" id="buildVer">build: edit-v7</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -197,15 +197,15 @@
     </div>
 
     <div class="meta">
-      <span id="status">只填日文即可保存与查询；点击词条或“修改”可编辑</span>
+      <span id="status">支持 GAS /exec 直连读写；点击词条或“修改”可编辑</span>
       <button type="button" id="clearCacheBtn">清空本地缓存</button>
     </div>
 
     <div id="cfgPanel" class="panel">
       <div class="panel-title">跨设备同步配置（保存在当前浏览器）</div>
-      <input id="csvUrlInput" type="url" placeholder="Google 表格发布后的 CSV 链接（只读拉取）" />
-      <input id="gasUrlInput" type="url" placeholder="Google Apps Script Web 应用 /exec 链接（可选，用于写入）" />
-      <input id="gasTokenInput" type="text" placeholder="写入口令 Token（可选）" />
+      <input id="gasUrlInput" type="url" placeholder="Google Apps Script Web 应用 /exec 链接（推荐，支持读写）" />
+      <input id="csvUrlInput" type="url" placeholder="Google 表格发布后的 CSV 链接（可选，备用只读）" />
+      <input id="gasTokenInput" type="text" placeholder="写入口令 Token（可选，当前无校验可留空）" />
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" id="cancelCfgBtn">取消</button>
         <button type="button" class="primary" id="saveCfgBtn">保存并同步</button>
@@ -237,7 +237,7 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v6";
+      const BUILD_TAG = "edit-v7";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
         red: { label: "易混淆", badgeClass: "badge-red", cardClass: "" },
@@ -337,8 +337,8 @@
           target.classList.add("show");
           if (id === "cfgPanel") {
             const cfg = getConfig();
-            document.getElementById("csvUrlInput").value = cfg.csvUrl;
             document.getElementById("gasUrlInput").value = cfg.gasUrl;
+            document.getElementById("csvUrlInput").value = cfg.csvUrl;
             document.getElementById("gasTokenInput").value = cfg.gasToken;
           } else if (id === "addPanel") {
             document.getElementById("inJp").focus();
@@ -367,8 +367,8 @@
       }
 
       function saveConfig() {
-        writeStorage(KEYS.csvUrl, document.getElementById("csvUrlInput").value.trim());
         writeStorage(KEYS.gasUrl, document.getElementById("gasUrlInput").value.trim());
+        writeStorage(KEYS.csvUrl, document.getElementById("csvUrlInput").value.trim());
         writeStorage(KEYS.gasToken, document.getElementById("gasTokenInput").value.trim());
         togglePanel("cfgPanel", { forceOpen: false });
         syncFromSheets();
@@ -440,23 +440,47 @@
         return new Promise((resolve) => setTimeout(resolve, ms));
       }
 
+      async function syncFromGas(gasUrl) {
+        const res = await fetch(buildCacheBustedUrl(gasUrl), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (!data || !data.ok || !Array.isArray(data.words)) {
+          throw new Error((data && data.error) || "GAS 返回格式异常");
+        }
+        return data.words.map((w) => ({
+          jp: safeStr(w.jp).trim(),
+          cn: safeStr(w.cn).trim() || DEFAULT_CN,
+          py: safeStr(w.py).trim(),
+          note: safeStr(w.note).trim(),
+          tag: normalizeTag(w.tag),
+          source: "sheets"
+        })).filter((w) => w.jp);
+      }
+
       async function syncFromSheets({ silent = false } = {}) {
-        const { csvUrl } = getConfig();
-        if (!csvUrl) {
-          if (!silent) setStatus("未配置 CSV 链接；输入日文仍可本地保存与查询");
+        const { gasUrl, csvUrl } = getConfig();
+        if (!gasUrl && !csvUrl) {
+          if (!silent) setStatus("未配置同步链接；输入日文仍可本地保存与查询");
           render();
           return false;
         }
-        if (!silent) setStatus("正在同步表格...");
+        if (!silent) setStatus("正在同步...");
         try {
-          const res = await fetch(buildCacheBustedUrl(csvUrl), { cache: "no-store" });
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          const text = await res.text();
-          remoteWords = rowsToWords(parseCSV(text));
+          let words = [];
+          let via = "GAS";
+          if (gasUrl) {
+            words = await syncFromGas(gasUrl);
+          } else {
+            via = "CSV";
+            const res = await fetch(buildCacheBustedUrl(csvUrl), { cache: "no-store" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            words = rowsToWords(parseCSV(await res.text()));
+          }
+          remoteWords = words;
           const now = new Date().toLocaleString();
           writeStorage(KEYS.cache, JSON.stringify(remoteWords));
           writeStorage(KEYS.syncTime, now);
-          setStatus(`已同步 ${remoteWords.length} 条（${now}）`);
+          setStatus(`已通过 ${via} 同步 ${remoteWords.length} 条（${now}）`);
           render();
           return true;
         } catch (err) {
@@ -483,16 +507,17 @@
         }
       }
 
-      async function pollUntilSynced(targetWord, delays = [1500, 3000, 5000, 8000]) {
+      async function pollUntilSynced(targetWord, delays = [600, 1500, 3000]) {
+        const { gasUrl } = getConfig();
         const targetJp = norm(targetWord.jp);
         const targetCn = norm(targetWord.cn);
         const targetPy = norm(targetWord.py);
         const targetNote = norm(targetWord.note);
         const targetTag = normalizeTag(targetWord.tag);
 
-        for (let i = 0; i < delays.length; i++) {
-          setStatus(`已写入表格，等待 CSV 缓存刷新（第 ${i + 1}/${delays.length} 次检查）...`);
-          await wait(delays[i]);
+        const attempts = gasUrl ? [0, ...delays] : delays;
+        for (let i = 0; i < attempts.length; i++) {
+          if (attempts[i] > 0) await wait(attempts[i]);
           const ok = await syncFromSheets({ silent: true });
           if (!ok) continue;
 
@@ -513,7 +538,7 @@
           }
         }
 
-        setStatus("已写入表格，但 CSV 缓存仍在延迟；词条已暂存显示，稍后再点“同步表格”");
+        setStatus("已写入表格，暂存显示中；可稍后再点“同步表格”");
         return false;
       }
 
