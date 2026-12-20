@@ -136,6 +136,14 @@
       font-family: inherit;
     }
     .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .panel-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .panel-actions-right { display: flex; gap: 8px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -179,7 +187,7 @@
     .cn { font-size: 15px; color: var(--primary); font-weight: 600; margin-top: 4px; }
     .py { font-size: 13px; color: var(--muted); margin-top: 2px; }
     .note { font-size: 13px; color: #374151; margin-top: 6px; white-space: pre-wrap; }
-    .card-actions { margin-top: 8px; display: flex; gap: 8px; }
+    .card-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
     .card-actions button { padding: 4px 8px; font-size: 12px; }
     .empty { text-align: center; color: var(--muted); padding: 36px 0; }
   </style>
@@ -189,7 +197,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v9</span>
+        <span class="ver" id="buildVer">build: edit-v10</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -217,15 +225,16 @@
     </div>
 
     <div class="meta">
-      <span id="status">支持 GAS /exec 直连读写；点击词条或“修改”可编辑</span>
+      <span id="status">支持 GAS /exec 直连读写与联网翻译；点击词条或“修改”可编辑</span>
       <button type="button" id="clearCacheBtn">清空本地缓存</button>
     </div>
 
     <div id="cfgPanel" class="panel">
-      <div class="panel-title">跨设备同步配置（保存在当前浏览器）</div>
+      <div class="panel-title">跨设备同步与翻译配置（保存在当前浏览器）</div>
       <input id="gasUrlInput" type="url" placeholder="Google Apps Script Web 应用 /exec 链接（推荐，支持读写）" />
       <input id="csvUrlInput" type="url" placeholder="Google 表格发布后的 CSV 链接（可选，备用只读）" />
       <input id="gasTokenInput" type="text" placeholder="写入口令 Token（可选，当前无校验可留空）" />
+      <input id="translateApiInput" type="url" placeholder="自定义 LibreTranslate 接口（可选，留空默认用 MyMemory 联网翻译）" />
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" id="cancelCfgBtn">取消</button>
         <button type="button" class="primary" id="saveCfgBtn">保存并同步</button>
@@ -246,9 +255,12 @@
         <option value="gray">⚪ 灰色：已掌握的词（默认隐藏，卡片浅灰底）</option>
       </select>
       <textarea id="inNote" rows="2" placeholder="备注/例句（可选）"></textarea>
-      <div style="display:flex; gap:8px; justify-content:flex-end;">
-        <button type="button" id="cancelAddBtn">取消</button>
-        <button type="button" class="primary" id="saveWordBtn">保存并同步</button>
+      <div class="panel-actions">
+        <button type="button" id="translateBtn">联网翻译（日→中）</button>
+        <div class="panel-actions-right">
+          <button type="button" id="cancelAddBtn">取消</button>
+          <button type="button" class="primary" id="saveWordBtn">保存并同步</button>
+        </div>
       </div>
     </div>
 
@@ -257,7 +269,7 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v9";
+      const BUILD_TAG = "edit-v10";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
         red: { label: "易混淆", badgeClass: "badge-red", cardClass: "", rank: 1 },
@@ -271,6 +283,7 @@
         csvUrl: "dict_sync_csv_url_v1",
         gasUrl: "dict_sync_gas_url_v1",
         gasToken: "dict_sync_gas_token_v1",
+        translateApi: "dict_sync_translate_api_v1",
         cache: "dict_sync_cache_v1",
         pending: "dict_sync_pending_v1",
         syncTime: "dict_sync_time_v1",
@@ -357,7 +370,8 @@
         return {
           csvUrl: readStorage(KEYS.csvUrl, "").trim(),
           gasUrl: readStorage(KEYS.gasUrl, "").trim(),
-          gasToken: readStorage(KEYS.gasToken, "").trim()
+          gasToken: readStorage(KEYS.gasToken, "").trim(),
+          translateApi: readStorage(KEYS.translateApi, "").trim()
         };
       }
 
@@ -384,6 +398,7 @@
             document.getElementById("gasUrlInput").value = cfg.gasUrl;
             document.getElementById("csvUrlInput").value = cfg.csvUrl;
             document.getElementById("gasTokenInput").value = cfg.gasToken;
+            document.getElementById("translateApiInput").value = cfg.translateApi;
           } else if (id === "addPanel") {
             document.getElementById("inJp").focus();
           }
@@ -414,8 +429,72 @@
         writeStorage(KEYS.gasUrl, document.getElementById("gasUrlInput").value.trim());
         writeStorage(KEYS.csvUrl, document.getElementById("csvUrlInput").value.trim());
         writeStorage(KEYS.gasToken, document.getElementById("gasTokenInput").value.trim());
+        writeStorage(KEYS.translateApi, document.getElementById("translateApiInput").value.trim());
         togglePanel("cfgPanel", { forceOpen: false });
         syncFromSheets();
+      }
+
+      async function translateJaToZh(text) {
+        const clean = safeStr(text).trim();
+        if (!clean) throw new Error("日文内容为空");
+        const { translateApi } = getConfig();
+
+        if (translateApi) {
+          const base = translateApi.replace(/\/+$/, "");
+          const res = await fetch(`${base}/translate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ q: clean, source: "ja", target: "zh", format: "text" })
+          });
+          if (!res.ok) throw new Error("翻译接口 HTTP " + res.status);
+          const data = await res.json();
+          const out = safeStr(data && data.translatedText).trim();
+          if (!out) throw new Error("自定义翻译返回为空");
+          return out;
+        }
+
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=ja|zh-CN`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("翻译服务 HTTP " + res.status);
+        const data = await res.json();
+        const out = safeStr(data && data.responseData && data.responseData.translatedText).trim();
+        if (!out) throw new Error("未获取到翻译结果");
+        return out;
+      }
+
+      async function handleFormTranslate() {
+        const jpInput = document.getElementById("inJp");
+        const cnInput = document.getElementById("inCn");
+        const btn = document.getElementById("translateBtn");
+        const jp = safeStr(jpInput.value).trim();
+        if (!jp) {
+          jpInput.focus();
+          setStatus("请先输入日文词条再联网翻译");
+          return;
+        }
+        if (btn) btn.disabled = true;
+        setStatus(`正在联网翻译「${jp}」...`);
+        try {
+          const zh = await translateJaToZh(jp);
+          cnInput.value = zh;
+          setStatus(`已翻译「${jp}」→「${zh}」（可修改后保存）`);
+        } catch (err) {
+          setStatus(`翻译失败：${err.message}`);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function quickTranslateWord(word) {
+        if (!word || !word.jp) return;
+        setStatus(`正在联网翻译「${word.jp}」...`);
+        try {
+          const zh = await translateJaToZh(word.jp);
+          openEditWord({ ...word, cn: zh });
+          setStatus(`已填入翻译「${zh}」，点“保存并同步”即可写入表格`);
+        } catch (err) {
+          setStatus(`翻译失败：${err.message}`);
+        }
       }
 
       function parseCSV(text) {
@@ -737,6 +816,7 @@
               ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
               <div class="card-actions">
                 <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
+                ${missingCn ? `<button type="button" class="translate-word-btn" data-idx="${renderIdx}">联网翻译</button>` : ""}
                 ${w.source === "pending"
                   ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
                   : ""}
@@ -780,6 +860,7 @@
           switch (btn.id) {
             case "syncBtn": return syncFromSheets();
             case "quickSaveBtn": return quickSaveFromQuery();
+            case "translateBtn": return handleFormTranslate();
             case "openAddBtn":
               clearAddForm();
               return togglePanel("addPanel");
@@ -803,6 +884,13 @@
             const idx = Number(btn.dataset.idx);
             if (!Number.isNaN(idx) && renderedWords[idx]) {
               openEditWord(renderedWords[idx]);
+            }
+            return;
+          }
+          if (btn.classList.contains("translate-word-btn")) {
+            const idx = Number(btn.dataset.idx);
+            if (!Number.isNaN(idx) && renderedWords[idx]) {
+              quickTranslateWord(renderedWords[idx]);
             }
             return;
           }
