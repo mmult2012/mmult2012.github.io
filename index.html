@@ -38,7 +38,7 @@
     h1 { margin: 0; font-size: 20px; }
     .ver { font-size: 11px; color: var(--muted); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
+    button, select {
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--text);
@@ -73,6 +73,23 @@
       border-radius: 10px;
       font-size: 14px;
     }
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .filter-btn {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+    }
+    .filter-btn.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: var(--primary);
+      font-weight: 600;
+    }
     .meta {
       display: flex;
       justify-content: space-between;
@@ -93,7 +110,7 @@
       transition: border-color 0.2s ease;
     }
     .panel.show { display: block; }
-    .panel input, .panel textarea {
+    .panel input, .panel textarea, .panel select {
       width: 100%;
       padding: 9px 10px;
       border: 1px solid var(--border);
@@ -110,7 +127,11 @@
       padding: 12px 14px;
       margin-bottom: 10px;
       cursor: pointer;
-      transition: border-color 0.15s ease;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .card.tag-gray {
+      background: #f3f4f6;
+      border-color: #d1d5db;
     }
     .card:hover, .card:focus-visible {
       border-color: var(--primary);
@@ -119,19 +140,26 @@
     .card-top {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
       gap: 8px;
     }
     .jp { font-size: 18px; font-weight: 700; }
     .jp.missing-cn { color: var(--danger); }
+    .badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .tag {
       font-size: 11px;
       color: var(--muted);
       background: #f3f4f6;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 6px;
       white-space: nowrap;
+      font-weight: 500;
     }
+    .badge-red { background: #fee2e2; color: #991b1b; }
+    .badge-yellow { background: #fef3c7; color: #92400e; }
+    .badge-green { background: #dcfce7; color: #166534; }
+    .badge-blue { background: #dbeafe; color: #1e40af; }
+    .badge-gray { background: #e5e7eb; color: #374151; }
     .cn { font-size: 15px; color: var(--primary); font-weight: 600; margin-top: 4px; }
     .py { font-size: 13px; color: var(--muted); margin-top: 2px; }
     .note { font-size: 13px; color: #374151; margin-top: 6px; white-space: pre-wrap; }
@@ -145,7 +173,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v5</span>
+        <span class="ver" id="buildVer">build: edit-v6</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -157,6 +185,15 @@
     <div class="search-row">
       <input id="q" class="search" type="search" placeholder="输入日文查询（回车或点右侧可直接保存）..." />
       <button type="button" class="primary quick-save-btn" id="quickSaveBtn">直接保存</button>
+    </div>
+
+    <div class="filter-bar" id="filterBar">
+      <button type="button" class="filter-btn active" data-tag="all">全部</button>
+      <button type="button" class="filter-btn" data-tag="red">🔴 易混淆</button>
+      <button type="button" class="filter-btn" data-tag="yellow">🟡 词意特殊</button>
+      <button type="button" class="filter-btn" data-tag="green">🟢 读音特殊</button>
+      <button type="button" class="filter-btn" data-tag="blue">🔵 特别单词</button>
+      <button type="button" class="filter-btn" data-tag="gray">⚪ 已掌握</button>
     </div>
 
     <div class="meta">
@@ -180,6 +217,14 @@
       <input id="inJp" placeholder="日文词条（必填，如：エモい）" />
       <input id="inCn" placeholder="中文释义（可选，留空自动记为“待补充释义”）" />
       <input id="inPy" placeholder="拼音/读音（可选）" />
+      <select id="inTag">
+        <option value="none">无标签</option>
+        <option value="red">🔴 红色：容易混淆意思的词</option>
+        <option value="yellow">🟡 黄色：词意特殊的词</option>
+        <option value="green">🟢 绿色：读音特殊的词</option>
+        <option value="blue">🔵 蓝色：特别单词</option>
+        <option value="gray">⚪ 灰色：已掌握的词（卡片浅灰底）</option>
+      </select>
       <textarea id="inNote" rows="2" placeholder="备注/例句（可选）"></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" id="cancelAddBtn">取消</button>
@@ -192,8 +237,15 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v5";
+      const BUILD_TAG = "edit-v6";
       const DEFAULT_CN = "待补充释义";
+      const TAG_META = {
+        red: { label: "易混淆", badgeClass: "badge-red", cardClass: "" },
+        yellow: { label: "词意特殊", badgeClass: "badge-yellow", cardClass: "" },
+        green: { label: "读音特殊", badgeClass: "badge-green", cardClass: "" },
+        blue: { label: "特别单词", badgeClass: "badge-blue", cardClass: "" },
+        gray: { label: "已掌握", badgeClass: "badge-gray", cardClass: "tag-gray" }
+      };
       const KEYS = {
         csvUrl: "dict_sync_csv_url_v1",
         gasUrl: "dict_sync_gas_url_v1",
@@ -207,6 +259,7 @@
       let pendingWords = [];
       let renderedWords = [];
       let editingOriginalJp = "";
+      let activeTagFilter = "all";
 
       const safeStr = (v) => (v == null ? "" : String(v));
       const norm = (v) => safeStr(v).normalize("NFKC").trim().toLowerCase();
@@ -214,6 +267,18 @@
         const t = safeStr(cn).trim();
         return !t || t === DEFAULT_CN;
       };
+
+      function normalizeTag(raw) {
+        const v = norm(raw);
+        if (!v || v === "none" || v === "无" || v === "无标签") return "none";
+        if (TAG_META[v]) return v;
+        if (v.includes("红") || v.includes("混淆")) return "red";
+        if (v.includes("黄") || v.includes("词意")) return "yellow";
+        if (v.includes("绿") || v.includes("读音")) return "green";
+        if (v.includes("蓝") || v.includes("特别")) return "blue";
+        if (v.includes("灰") || v.includes("掌握")) return "gray";
+        return "none";
+      }
 
       function setStatus(msg) {
         const el = document.getElementById("status");
@@ -256,6 +321,7 @@
         ["inJp", "inCn", "inPy", "inNote"].forEach((id) => {
           document.getElementById(id).value = "";
         });
+        document.getElementById("inTag").value = "none";
         editingOriginalJp = "";
         document.getElementById("addPanelTitle").textContent =
           "新增或更新词条（仅填日文即可保存）";
@@ -289,6 +355,7 @@
         document.getElementById("inJp").value = word.jp;
         document.getElementById("inCn").value = isMissingCn(word.cn) ? "" : word.cn;
         document.getElementById("inPy").value = word.py || "";
+        document.getElementById("inTag").value = normalizeTag(word.tag);
         document.getElementById("inNote").value = word.note || "";
         togglePanel("addPanel", { forceOpen: true });
         setStatus(`正在修改「${word.jp}」`);
@@ -346,6 +413,7 @@
         const idxCn = findCol(["cn", "中文", "释义"], 1);
         const idxPy = findCol(["py", "拼音"], 2);
         const idxNote = findCol(["note", "备注", "例句"], 3);
+        const idxTag = findCol(["tag", "标签", "颜色"], 4);
 
         return rows.slice(1)
           .map((r) => {
@@ -356,6 +424,7 @@
               cn,
               py: safeStr(r[idxPy]).trim(),
               note: safeStr(r[idxNote]).trim(),
+              tag: normalizeTag(r[idxTag]),
               source: "sheets"
             };
           })
@@ -419,6 +488,7 @@
         const targetCn = norm(targetWord.cn);
         const targetPy = norm(targetWord.py);
         const targetNote = norm(targetWord.note);
+        const targetTag = normalizeTag(targetWord.tag);
 
         for (let i = 0; i < delays.length; i++) {
           setStatus(`已写入表格，等待 CSV 缓存刷新（第 ${i + 1}/${delays.length} 次检查）...`);
@@ -431,7 +501,8 @@
               norm(w.jp) === targetJp &&
               norm(w.cn) === targetCn &&
               norm(w.py) === targetPy &&
-              norm(w.note) === targetNote
+              norm(w.note) === targetNote &&
+              normalizeTag(w.tag) === targetTag
           );
           if (found) {
             pendingWords = pendingWords.filter((w) => norm(w.jp) !== targetJp);
@@ -446,7 +517,7 @@
         return false;
       }
 
-      async function saveWordPayload({ jp, cn = "", py = "", note = "", originalJp = "" }) {
+      async function saveWordPayload({ jp, cn = "", py = "", note = "", tag = "none", originalJp = "" }) {
         const cleanJp = safeStr(jp).trim();
         if (!cleanJp) {
           alert("请至少输入一个日文词条");
@@ -455,12 +526,14 @@
         const cleanCn = safeStr(cn).trim() || DEFAULT_CN;
         const cleanPy = safeStr(py).trim();
         const cleanNote = safeStr(note).trim();
+        const cleanTag = normalizeTag(tag);
 
         const item = {
           jp: cleanJp,
           cn: cleanCn,
           py: cleanPy,
           note: cleanNote,
+          tag: cleanTag,
           originalJp: originalJp || undefined,
           source: "pending"
         };
@@ -502,6 +575,7 @@
           cn: document.getElementById("inCn").value,
           py: document.getElementById("inPy").value,
           note: document.getElementById("inNote").value,
+          tag: document.getElementById("inTag").value,
           originalJp: editingOriginalJp
         });
       }
@@ -535,8 +609,11 @@
       function render() {
         const q = norm(document.getElementById("q")?.value);
         renderedWords = getMergedWords().filter((w) => {
+          const wordTag = normalizeTag(w.tag);
+          if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
           if (!q) return true;
-          return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note].some((v) => norm(v).includes(q));
+          const tagLabel = TAG_META[wordTag]?.label || "";
+          return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
         });
 
         const list = document.getElementById("list");
@@ -549,11 +626,16 @@
 
         list.innerHTML = renderedWords.map((w, renderIdx) => {
           const missingCn = isMissingCn(w.cn);
+          const tagKey = normalizeTag(w.tag);
+          const meta = TAG_META[tagKey] || null;
           return `
-            <div class="card" role="button" tabindex="0" data-render-idx="${renderIdx}">
+            <div class="card ${meta?.cardClass || ""}" role="button" tabindex="0" data-render-idx="${renderIdx}">
               <div class="card-top">
                 <div class="jp${missingCn ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
-                <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
+                <div class="badges">
+                  ${meta ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>` : ""}
+                  <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
+                </div>
               </div>
               ${missingCn ? "" : `<div class="cn">${escapeHtml(w.cn)}</div>`}
               ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
@@ -582,6 +664,16 @@
       });
 
       document.addEventListener("click", (e) => {
+        const filterBtn = e.target.closest(".filter-btn");
+        if (filterBtn) {
+          activeTagFilter = filterBtn.dataset.tag || "all";
+          document.querySelectorAll(".filter-btn").forEach((b) => {
+            b.classList.toggle("active", b === filterBtn);
+          });
+          render();
+          return;
+        }
+
         const btn = e.target.closest("button");
         if (btn) {
           switch (btn.id) {
