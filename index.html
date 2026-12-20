@@ -46,17 +46,14 @@
       border-radius: 8px;
       font-size: 13px;
       cursor: pointer;
+      touch-action: manipulation;
     }
     button.primary {
       background: var(--primary);
       border-color: var(--primary);
       color: #fff;
     }
-    .search-row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
+    .search-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .search {
       flex: 1;
       padding: 12px 14px;
@@ -67,30 +64,10 @@
       outline: none;
     }
     .search:focus { border-color: var(--primary); }
-    .quick-save-btn {
-      white-space: nowrap;
-      padding: 0 14px;
-      border-radius: 10px;
-      font-size: 14px;
-    }
-    .filter-bar {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    .filter-btn {
-      padding: 5px 10px;
-      font-size: 12px;
-      border-radius: 999px;
-    }
-    .filter-btn.active {
-      border-color: var(--primary);
-      background: #eff6ff;
-      color: var(--primary);
-      font-weight: 600;
-    }
+    .quick-save-btn { white-space: nowrap; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+    .filter-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .filter-btn { padding: 5px 10px; font-size: 12px; border-radius: 999px; }
+    .filter-btn.active { border-color: var(--primary); background: #eff6ff; color: var(--primary); font-weight: 600; }
     .toggle-mastered {
       margin-left: auto;
       display: inline-flex;
@@ -112,10 +89,22 @@
       align-items: center;
       font-size: 12px;
       color: var(--muted);
-      margin-bottom: 12px;
+      margin-bottom: 8px;
       gap: 8px;
       flex-wrap: wrap;
     }
+    .diag {
+      font-size: 11px;
+      color: #991b1b;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-bottom: 12px;
+      display: none;
+      word-break: break-all;
+    }
+    .diag.show { display: block; }
     .panel {
       display: none;
       background: var(--card);
@@ -151,28 +140,11 @@
       align-items: center;
       gap: 8px;
     }
-    .draft-red button {
-      padding: 2px 6px;
-      font-size: 11px;
-      color: var(--danger);
-      border-color: #fca5a5;
-      background: #fff;
-    }
+    .draft-red button { padding: 2px 6px; font-size: 11px; color: var(--danger); border-color: #fca5a5; background: #fff; }
     .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-    .translate-bar {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 8px;
-    }
+    .translate-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
     .translate-bar button { padding: 6px 10px; font-size: 12px; }
-    .panel-actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-      align-items: center;
-      flex-wrap: wrap;
-    }
+    .panel-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -182,32 +154,13 @@
       cursor: pointer;
       transition: border-color 0.15s ease, background-color 0.15s ease;
     }
-    .card.tag-gray {
-      background: #f3f4f6;
-      border-color: #d1d5db;
-    }
-    .card:hover, .card:focus-visible {
-      border-color: var(--primary);
-      outline: none;
-    }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
+    .card.tag-gray { background: #f3f4f6; border-color: #d1d5db; }
+    .card:hover, .card:focus-visible { border-color: var(--primary); outline: none; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .jp { font-size: 18px; font-weight: 700; }
     .jp.missing-cn { color: var(--danger); }
     .badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .tag {
-      font-size: 11px;
-      color: var(--muted);
-      background: #f3f4f6;
-      padding: 2px 7px;
-      border-radius: 6px;
-      white-space: nowrap;
-      font-weight: 500;
-    }
+    .tag { font-size: 11px; color: var(--muted); background: #f3f4f6; padding: 2px 7px; border-radius: 6px; white-space: nowrap; font-weight: 500; }
     .badge-red { background: #fee2e2; color: #991b1b; }
     .badge-yellow { background: #fef3c7; color: #92400e; }
     .badge-green { background: #dcfce7; color: #166534; }
@@ -226,7 +179,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v12</span>
+        <span class="ver" id="buildVer">build: edit-v13</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -254,9 +207,10 @@
     </div>
 
     <div class="meta">
-      <span id="status">支持 GAS /exec 直连读写与多向联网翻译；点击词条或“修改”可编辑</span>
+      <span id="status">初始化中...</span>
       <button type="button" id="clearCacheBtn">清空本地缓存</button>
     </div>
+    <div id="diagBox" class="diag"></div>
 
     <div id="cfgPanel" class="panel">
       <div class="panel-title">跨设备同步与翻译配置（保存在当前浏览器）</div>
@@ -272,9 +226,7 @@
 
     <div id="addPanel" class="panel">
       <div class="panel-title" id="addPanelTitle">新增或更新词条（仅填日文即可保存）</div>
-      <div class="field-wrap">
-        <input id="inJp" placeholder="日文词条（若为空，可用“中→日”自动填入）" />
-      </div>
+      <div class="field-wrap"><input id="inJp" placeholder="日文词条（若为空，可用“中→日”自动填入）" /></div>
       <div class="field-wrap">
         <input id="inCn" placeholder="中文释义（可选，留空自动记为“待补充释义”）" />
         <div id="cnRedBox" class="draft-red" style="display:none;">
@@ -313,13 +265,8 @@
   </div>
 
   <script>
-    window.addEventListener("error", (ev) => {
-      const el = document.getElementById("status");
-      if (el) el.textContent = "脚本错误：" + (ev.message || "未知错误");
-    });
-
     (function () {
-      const BUILD_TAG = "edit-v12";
+      const BUILD_TAG = "edit-v13";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
         red: { label: "易混淆", badgeClass: "badge-red", cardClass: "", rank: 1 },
@@ -340,6 +287,7 @@
         showMastered: "dict_sync_show_mastered_v1"
       };
 
+      const memStore = Object.create(null);
       let remoteWords = [];
       let pendingWords = [];
       let renderedWords = [];
@@ -349,12 +297,58 @@
       let cnRedDraft = "";
       let pyRedDraft = "";
 
+      function showDiag(msg) {
+        const box = document.getElementById("diagBox");
+        if (!box) return;
+        box.textContent = msg;
+        box.classList.add("show");
+      }
+
+      window.addEventListener("error", (ev) => showDiag("JS Error: " + (ev.message || ev.type)));
+      window.addEventListener("unhandledrejection", (ev) => {
+        const reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || "");
+        showDiag("Promise Error: " + reason);
+      });
+
       const safeStr = (v) => (v == null ? "" : String(v));
       const norm = (v) => safeStr(v).normalize("NFKC").trim().toLowerCase();
       const isMissingCn = (cn) => {
         const t = safeStr(cn).trim();
         return !t || t === DEFAULT_CN;
       };
+
+      function readStorage(key, fallback = "") {
+        try {
+          const v = window.localStorage.getItem(key);
+          return v === null ? (key in memStore ? memStore[key] : fallback) : v;
+        } catch (_) {
+          return key in memStore ? memStore[key] : fallback;
+        }
+      }
+
+      function writeStorage(key, value) {
+        memStore[key] = String(value);
+        try { window.localStorage.setItem(key, String(value)); } catch (_) {}
+      }
+
+      function removeStorage(key) {
+        delete memStore[key];
+        try { window.localStorage.removeItem(key); } catch (_) {}
+      }
+
+      function readJson(key, fallback) {
+        try {
+          const raw = readStorage(key, "");
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      function setStatus(msg) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = msg;
+      }
 
       function normalizeTag(raw) {
         const v = norm(raw);
@@ -366,6 +360,15 @@
         if (v.includes("蓝") || v.includes("特别")) return "blue";
         if (v.includes("灰") || v.includes("掌握")) return "gray";
         return "none";
+      }
+
+      function getConfig() {
+        return {
+          csvUrl: readStorage(KEYS.csvUrl, "").trim(),
+          gasUrl: readStorage(KEYS.gasUrl, "").trim(),
+          gasToken: readStorage(KEYS.gasToken, "").trim(),
+          translateApi: readStorage(KEYS.translateApi, "").trim()
+        };
       }
 
       function renderRedDrafts() {
@@ -393,100 +396,32 @@
       function mergeRedDraftsIntoFields() {
         const cnInput = document.getElementById("inCn");
         const pyInput = document.getElementById("inPy");
-
         if (cnRedDraft) {
           const curCn = safeStr(cnInput.value).trim();
-          cnInput.value = curCn && !isMissingCn(curCn)
-            ? `${curCn} / ${cnRedDraft}`
-            : cnRedDraft;
+          cnInput.value = curCn && !isMissingCn(curCn) ? `${curCn} / ${cnRedDraft}` : cnRedDraft;
           cnRedDraft = "";
         }
-
         if (pyRedDraft) {
           const curPy = safeStr(pyInput.value).trim();
           pyInput.value = curPy ? `${curPy} | ${pyRedDraft}` : pyRedDraft;
           pyRedDraft = "";
         }
-
         renderRedDrafts();
       }
 
-      function getSortPriority(word) {
-        if (isMissingCn(word.cn)) return 0;
-        const tagKey = normalizeTag(word.tag);
-        return (TAG_META[tagKey] && TAG_META[tagKey].rank) || TAG_META.none.rank;
-      }
-
-      function shouldShowMastered(hasQuery) {
-        if (activeTagFilter === "gray") return true;
-        if (activeTagFilter !== "all") return false;
-        if (hasQuery) return true;
-        return showMastered;
-      }
-
-      function syncMasteredCheckbox() {
-        const chk = document.getElementById("showMasteredChk");
-        if (!chk) return;
-        const hasQuery = Boolean(norm(document.getElementById("q")?.value));
-        chk.checked = shouldShowMastered(hasQuery);
-        chk.disabled = activeTagFilter === "gray";
-      }
-
-      function setStatus(msg) {
-        const el = document.getElementById("status");
-        if (el) el.textContent = msg;
-      }
-
-      function readStorage(key, fallback = "") {
-        try {
-          const v = localStorage.getItem(key);
-          return v === null ? fallback : v;
-        } catch (_) {
-          return fallback;
-        }
-      }
-
-      function writeStorage(key, value) {
-        try {
-          localStorage.setItem(key, value);
-        } catch (_) {}
-      }
-
-      function readJson(key, fallback) {
-        try {
-          const raw = readStorage(key, "");
-          return raw ? JSON.parse(raw) : fallback;
-        } catch (_) {
-          return fallback;
-        }
-      }
-
-      function getConfig() {
-        return {
-          csvUrl: readStorage(KEYS.csvUrl, "").trim(),
-          gasUrl: readStorage(KEYS.gasUrl, "").trim(),
-          gasToken: readStorage(KEYS.gasToken, "").trim(),
-          translateApi: readStorage(KEYS.translateApi, "").trim()
-        };
-      }
-
       function clearAddForm() {
-        ["inJp", "inCn", "inPy", "inNote"].forEach((id) => {
-          document.getElementById(id).value = "";
-        });
+        ["inJp", "inCn", "inPy", "inNote"].forEach((id) => { document.getElementById(id).value = ""; });
         document.getElementById("inTag").value = "none";
         editingOriginalJp = "";
         cnRedDraft = "";
         pyRedDraft = "";
         renderRedDrafts();
-        document.getElementById("addPanelTitle").textContent =
-          "新增或更新词条（仅填日文即可保存）";
+        document.getElementById("addPanelTitle").textContent = "新增或更新词条（仅填日文即可保存）";
       }
 
-      function togglePanel(id, options = {}) {
+      function togglePanel(id, forceOpen = null) {
         const target = document.getElementById(id);
         if (!target) return;
-        const forceOpen = typeof options.forceOpen === "boolean" ? options.forceOpen : null;
         const shouldOpen = forceOpen !== null ? forceOpen : !target.classList.contains("show");
         document.querySelectorAll(".panel").forEach((p) => p.classList.remove("show"));
         if (shouldOpen) {
@@ -509,21 +444,14 @@
         cnRedDraft = "";
         pyRedDraft = "";
         renderRedDrafts();
-        const panel = document.getElementById("addPanel");
-        document.getElementById("addPanelTitle").textContent =
-          `修改词条：${word.jp}（保存将覆盖同名 Sheets 行）`;
+        document.getElementById("addPanelTitle").textContent = `修改词条：${word.jp}（保存将覆盖同名 Sheets 行）`;
         document.getElementById("inJp").value = word.jp;
         document.getElementById("inCn").value = isMissingCn(word.cn) ? "" : word.cn;
         document.getElementById("inPy").value = word.py || "";
         document.getElementById("inTag").value = normalizeTag(word.tag);
         document.getElementById("inNote").value = word.note || "";
-        togglePanel("addPanel", { forceOpen: true });
+        togglePanel("addPanel", true);
         setStatus(`正在修改「${word.jp}」`);
-        if (panel) {
-          panel.style.borderColor = "var(--primary)";
-          panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          setTimeout(() => { panel.style.borderColor = ""; }, 1200);
-        }
       }
 
       function saveConfig() {
@@ -531,7 +459,7 @@
         writeStorage(KEYS.csvUrl, document.getElementById("csvUrlInput").value.trim());
         writeStorage(KEYS.gasToken, document.getElementById("gasTokenInput").value.trim());
         writeStorage(KEYS.translateApi, document.getElementById("translateApiInput").value.trim());
-        togglePanel("cfgPanel", { forceOpen: false });
+        togglePanel("cfgPanel", false);
         syncFromSheets();
       }
 
@@ -545,18 +473,12 @@
         const clean = safeStr(text).trim();
         if (!clean) throw new Error("翻译内容为空");
         const { translateApi } = getConfig();
-
         if (translateApi) {
           const base = translateApi.replace(/\/+$/, "");
           const res = await fetch(`${base}/translate`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              q: clean,
-              source: mapLangForLibre(source),
-              target: mapLangForLibre(target),
-              format: "text"
-            })
+            body: JSON.stringify({ q: clean, source: mapLangForLibre(source), target: mapLangForLibre(target), format: "text" })
           });
           if (!res.ok) throw new Error("翻译接口 HTTP " + res.status);
           const data = await res.json();
@@ -564,7 +486,6 @@
           if (!out) throw new Error("自定义翻译返回为空");
           return out;
         }
-
         const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${source}|${target}`;
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) throw new Error("翻译服务 HTTP " + res.status);
@@ -579,87 +500,43 @@
         const cnInput = document.getElementById("inCn");
         const pyInput = document.getElementById("inPy");
         const qInput = document.getElementById("q");
-
         const jp = safeStr(jpInput.value).trim();
         const cn = safeStr(cnInput.value).trim();
         const py = safeStr(pyInput.value).trim();
-
         const btns = ["trJaZhBtn", "trZhJaBtn", "trJaEnBtn"].map((id) => document.getElementById(id));
         btns.forEach((b) => { if (b) b.disabled = true; });
-
         try {
           if (mode === "ja2zh") {
             const srcJp = jp || safeStr(qInput.value).trim();
-            if (!srcJp) {
-              jpInput.focus();
-              setStatus("请先输入日文词条再进行日→中翻译");
-              return;
-            }
-            setStatus(`正在联网翻译（日→中）：${srcJp}...`);
+            if (!srcJp) return setStatus("请先输入日文词条");
+            setStatus(`正在翻译（日→中）：${srcJp}...`);
             const zh = await translateText(srcJp, "ja", "zh-CN");
-            if (!cn || isMissingCn(cn)) {
-              cnInput.value = zh;
-              cnRedDraft = "";
-              setStatus(`已填入中文释义：${zh}`);
-            } else {
-              cnRedDraft = zh;
-              setStatus(`保留原中文，新增红字译文：${zh}（保存后取消红字）`);
-            }
+            if (!cn || isMissingCn(cn)) { cnInput.value = zh; cnRedDraft = ""; }
+            else { cnRedDraft = zh; }
             renderRedDrafts();
           } else if (mode === "zh2ja") {
             const srcCn = (!isMissingCn(cn) && cn) || safeStr(qInput.value).trim();
-            if (!srcCn) {
-              cnInput.focus();
-              setStatus("请先输入中文内容再进行中→日翻译");
-              return;
-            }
-            setStatus(`正在联网翻译（中→日）：${srcCn}...`);
-            const ja = await translateText(srcCn, "zh-CN", "ja");
-            jpInput.value = ja;
-            setStatus(jp ? `已更新日文词条为：${ja}` : `jp 为空，已填入日文：${ja}`);
+            if (!srcCn) return setStatus("请先输入中文内容");
+            setStatus(`正在翻译（中→日）：${srcCn}...`);
+            jpInput.value = await translateText(srcCn, "zh-CN", "ja");
           } else if (mode === "ja2en") {
             const srcJp = jp || safeStr(qInput.value).trim();
-            if (!srcJp) {
-              jpInput.focus();
-              setStatus("请先输入日文词条再进行日→英翻译");
-              return;
-            }
-            setStatus(`正在联网翻译（日→英）：${srcJp}...`);
+            if (!srcJp) return setStatus("请先输入日文词条");
+            setStatus(`正在翻译（日→英）：${srcJp}...`);
             const en = await translateText(srcJp, "ja", "en");
-            if (!py) {
-              pyInput.value = en;
-              pyRedDraft = "";
-              setStatus(`py 为空，已填入英文：${en}`);
-            } else {
-              pyRedDraft = en;
-              setStatus(`py 非空，新增红字英文：${en}（保存后取消红字）`);
-            }
+            if (!py) { pyInput.value = en; pyRedDraft = ""; }
+            else { pyRedDraft = en; }
             renderRedDrafts();
           }
         } catch (err) {
-          setStatus(`翻译失败：${err.message}`);
+          setStatus("翻译失败：" + err.message);
         } finally {
           btns.forEach((b) => { if (b) b.disabled = false; });
         }
       }
 
-      async function quickTranslateWord(word) {
-        if (!word || !word.jp) return;
-        setStatus(`正在联网翻译「${word.jp}」...`);
-        try {
-          const zh = await translateText(word.jp, "ja", "zh-CN");
-          openEditWord(word);
-          if (!word.cn || isMissingCn(word.cn)) {
-            document.getElementById("inCn").value = zh;
-            cnRedDraft = "";
-          } else {
-            cnRedDraft = zh;
-          }
-          renderRedDrafts();
-          setStatus(`已获取译文「${zh}」，点“保存并同步”即可写入表格`);
-        } catch (err) {
-          setStatus(`翻译失败：${err.message}`);
-        }
+      function buildCacheBustedUrl(url) {
+        return `${url}${url.includes("?") ? "&" : "?"}_t=${Date.now()}`;
       }
 
       function parseCSV(text) {
@@ -672,16 +549,11 @@
             if (ch === '"' && next === '"') { cur += '"'; i++; }
             else if (ch === '"') { inQuotes = false; }
             else { cur += ch; }
-          } else if (ch === '"') {
-            inQuotes = true;
-          } else if (ch === ",") {
-            row.push(cur); cur = "";
-          } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
-            row.push(cur); rows.push(row); row = []; cur = "";
-            if (ch === "\r") i++;
-          } else {
-            cur += ch;
-          }
+          } else if (ch === '"') inQuotes = true;
+          else if (ch === ",") { row.push(cur); cur = ""; }
+          else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+            row.push(cur); rows.push(row); row = []; cur = ""; if (ch === "\r") i++;
+          } else cur += ch;
         }
         if (cur.length || row.length) { row.push(cur); rows.push(row); }
         return rows;
@@ -689,58 +561,19 @@
 
       function rowsToWords(rows) {
         if (!rows.length) return [];
-        const header = rows[0].map((h) => norm(h));
-        const findCol = (names, fallback) => {
-          for (const n of names) {
-            const idx = header.indexOf(n);
-            if (idx >= 0) return idx;
-          }
-          return fallback;
+        const h = rows[0].map((x) => norm(x));
+        const col = (names, fb) => {
+          for (const n of names) { const idx = h.indexOf(n); if (idx >= 0) return idx; }
+          return fb;
         };
-        const idxJp = findCol(["jp", "日文", "日语"], 0);
-        const idxCn = findCol(["cn", "中文", "释义"], 1);
-        const idxPy = findCol(["py", "拼音"], 2);
-        const idxNote = findCol(["note", "备注", "例句"], 3);
-        const idxTag = findCol(["tag", "标签", "颜色"], 4);
-
-        return rows.slice(1)
-          .map((r) => {
-            const jp = safeStr(r[idxJp]).trim();
-            const cn = safeStr(r[idxCn]).trim() || DEFAULT_CN;
-            return {
-              jp,
-              cn,
-              py: safeStr(r[idxPy]).trim(),
-              note: safeStr(r[idxNote]).trim(),
-              tag: normalizeTag(r[idxTag]),
-              source: "sheets"
-            };
-          })
-          .filter((w) => w.jp);
-      }
-
-      function buildCacheBustedUrl(url) {
-        const sep = url.includes("?") ? "&" : "?";
-        return `${url}${sep}_t=${Date.now()}`;
-      }
-
-      function wait(ms) {
-        return new Promise((resolve) => setTimeout(resolve, ms));
-      }
-
-      async function syncFromGas(gasUrl) {
-        const res = await fetch(buildCacheBustedUrl(gasUrl), { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        if (!data || !data.ok || !Array.isArray(data.words)) {
-          throw new Error((data && data.error) || "GAS 返回格式异常");
-        }
-        return data.words.map((w) => ({
-          jp: safeStr(w.jp).trim(),
-          cn: safeStr(w.cn).trim() || DEFAULT_CN,
-          py: safeStr(w.py).trim(),
-          note: safeStr(w.note).trim(),
-          tag: normalizeTag(w.tag),
+        const iJp = col(["jp", "日文", "日语"], 0), iCn = col(["cn", "中文", "释义"], 1),
+          iPy = col(["py", "拼音"], 2), iNote = col(["note", "备注", "例句"], 3), iTag = col(["tag", "标签", "颜色"], 4);
+        return rows.slice(1).map((r) => ({
+          jp: safeStr(r[iJp]).trim(),
+          cn: safeStr(r[iCn]).trim() || DEFAULT_CN,
+          py: safeStr(r[iPy]).trim(),
+          note: safeStr(r[iNote]).trim(),
+          tag: normalizeTag(r[iTag]),
           source: "sheets"
         })).filter((w) => w.jp);
       }
@@ -748,16 +581,23 @@
       async function syncFromSheets({ silent = false } = {}) {
         const { gasUrl, csvUrl } = getConfig();
         if (!gasUrl && !csvUrl) {
-          if (!silent) setStatus("未配置同步链接；输入日文仍可本地保存与查询");
+          if (!silent) setStatus("未配置同步链接；可点“设置链接”填入 GAS /exec 地址");
           render();
           return false;
         }
         if (!silent) setStatus("正在同步...");
         try {
-          let words = [];
-          let via = "GAS";
+          let words = [], via = "GAS";
           if (gasUrl) {
-            words = await syncFromGas(gasUrl);
+            const res = await fetch(buildCacheBustedUrl(gasUrl), { cache: "no-store" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const data = await res.json();
+            if (!data || !data.ok || !Array.isArray(data.words)) throw new Error((data && data.error) || "GAS 格式异常");
+            words = data.words.map((w) => ({
+              jp: safeStr(w.jp).trim(), cn: safeStr(w.cn).trim() || DEFAULT_CN,
+              py: safeStr(w.py).trim(), note: safeStr(w.note).trim(),
+              tag: normalizeTag(w.tag), source: "sheets"
+            })).filter((w) => w.jp);
           } else {
             via = "CSV";
             const res = await fetch(buildCacheBustedUrl(csvUrl), { cache: "no-store" });
@@ -772,233 +612,180 @@
           render();
           return true;
         } catch (err) {
-          setStatus(`同步失败，已回退缓存（${err.message}）`);
+          setStatus(`同步失败（${err.message}）`);
           render();
           return false;
         }
       }
 
-      async function pushWordToSheets(word) {
-        const { gasUrl, gasToken } = getConfig();
-        if (!gasUrl) return { ok: false, skipped: true };
-        const res = await fetch(gasUrl, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ ...word, token: gasToken })
-        });
-        const rawText = await res.text();
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        try {
-          return JSON.parse(rawText);
-        } catch (_) {
-          throw new Error("GAS 返回非 JSON（请检查权限是否为 Anyone 或是否已部署新版本）");
-        }
-      }
-
-      async function pollUntilSynced(targetWord, delays = [600, 1500, 3000]) {
-        const { gasUrl } = getConfig();
-        const targetJp = norm(targetWord.jp);
-        const targetCn = norm(targetWord.cn);
-        const targetPy = norm(targetWord.py);
-        const targetNote = norm(targetWord.note);
-        const targetTag = normalizeTag(targetWord.tag);
-
-        const attempts = gasUrl ? [0, ...delays] : delays;
-        for (let i = 0; i < attempts.length; i++) {
-          if (attempts[i] > 0) await wait(attempts[i]);
-          const ok = await syncFromSheets({ silent: true });
-          if (!ok) continue;
-
-          const found = remoteWords.some(
-            (w) =>
-              norm(w.jp) === targetJp &&
-              norm(w.cn) === targetCn &&
-              norm(w.py) === targetPy &&
-              norm(w.note) === targetNote &&
-              normalizeTag(w.tag) === targetTag
-          );
-          if (found) {
-            pendingWords = pendingWords.filter((w) => norm(w.jp) !== targetJp);
-            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
-            setStatus(`已同步最新词条「${targetWord.jp}」（共 ${remoteWords.length} 条）`);
-            render();
-            return true;
-          }
-        }
-
-        setStatus("已写入表格，暂存显示中；可稍后再点“同步表格”");
-        return false;
-      }
-
       async function saveWordPayload({ jp, cn = "", py = "", note = "", tag = "none", originalJp = "" }) {
         const cleanJp = safeStr(jp).trim();
-        if (!cleanJp) {
-          alert("请至少输入一个日文词条（或先用“中→日”填入）");
-          return;
-        }
-        const cleanCn = safeStr(cn).trim() || DEFAULT_CN;
-        const cleanPy = safeStr(py).trim();
-        const cleanNote = safeStr(note).trim();
-        const cleanTag = normalizeTag(tag);
-
+        if (!cleanJp) return setStatus("请至少输入一个日文词条");
         const item = {
-          jp: cleanJp,
-          cn: cleanCn,
-          py: cleanPy,
-          note: cleanNote,
-          tag: cleanTag,
-          originalJp: originalJp || undefined,
-          source: "pending"
+          jp: cleanJp, cn: safeStr(cn).trim() || DEFAULT_CN,
+          py: safeStr(py).trim(), note: safeStr(note).trim(),
+          tag: normalizeTag(tag), originalJp: originalJp || undefined, source: "pending"
         };
-
-        pendingWords = pendingWords.filter(
-          (w) => norm(w.jp) !== norm(cleanJp) && (!originalJp || norm(w.jp) !== norm(originalJp))
-        );
+        pendingWords = pendingWords.filter((w) => norm(w.jp) !== norm(cleanJp) && (!originalJp || norm(w.jp) !== norm(originalJp)));
         pendingWords.unshift(item);
         writeStorage(KEYS.pending, JSON.stringify(pendingWords));
-
         clearAddForm();
-        togglePanel("addPanel", { forceOpen: false });
+        togglePanel("addPanel", false);
         render();
 
-        const btn = document.getElementById("saveWordBtn");
-        const quickBtn = document.getElementById("quickSaveBtn");
-        if (btn) btn.disabled = true;
-        if (quickBtn) quickBtn.disabled = true;
+        const { gasUrl, gasToken } = getConfig();
+        if (!gasUrl) return setStatus(`已保存「${cleanJp}」到本地（未配置 GAS）`);
         try {
-          const result = await pushWordToSheets(item);
-          if (result && result.skipped) {
-            setStatus(`已保存「${cleanJp}」到本地（未配置 GAS 写入链接）`);
-          } else if (result && result.ok) {
-            await pollUntilSynced(item);
+          const res = await fetch(gasUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ ...item, token: gasToken })
+          });
+          const data = JSON.parse(await res.text());
+          if (data && data.ok) {
+            await syncFromSheets({ silent: true });
+            pendingWords = pendingWords.filter((w) => norm(w.jp) !== norm(cleanJp));
+            writeStorage(KEYS.pending, JSON.stringify(pendingWords));
+            render();
+            setStatus(`已写入并同步「${cleanJp}」`);
           } else {
-            setStatus(`已暂存本地，写入失败（${(result && result.error) || "未知错误"}）`);
+            setStatus("写入失败：" + ((data && data.error) || "未知错误"));
           }
         } catch (err) {
-          setStatus(`已暂存本地，写入失败（${err.message}）`);
-        } finally {
-          if (btn) btn.disabled = false;
-          if (quickBtn) quickBtn.disabled = false;
+          setStatus("已暂存本地，写入失败：" + err.message);
         }
       }
 
-      async function addWord() {
-        mergeRedDraftsIntoFields();
-        await saveWordPayload({
-          jp: document.getElementById("inJp").value,
-          cn: document.getElementById("inCn").value,
-          py: document.getElementById("inPy").value,
-          note: document.getElementById("inNote").value,
-          tag: document.getElementById("inTag").value,
-          originalJp: editingOriginalJp
-        });
+      function getSortPriority(word) {
+        if (isMissingCn(word.cn)) return 0;
+        const tagKey = normalizeTag(word.tag);
+        return (TAG_META[tagKey] && TAG_META[tagKey].rank) || TAG_META.none.rank;
       }
 
-      async function quickSaveFromQuery() {
-        const qInput = document.getElementById("q");
-        const raw = safeStr(qInput.value).trim();
-        if (!raw) {
-          qInput.focus();
-          setStatus("先在搜索框输入内容再点“直接保存”");
-          return;
-        }
-        await saveWordPayload({ jp: raw });
-      }
-
-      function getMergedWords() {
-        const pendingKeys = new Set(pendingWords.map((w) => norm(w.jp)));
-        const filteredRemote = remoteWords.filter((w) => !pendingKeys.has(norm(w.jp)));
-        return [
-          ...pendingWords.map((w, i) => ({ ...w, _pendingIdx: i })),
-          ...filteredRemote
-        ];
+      function shouldShowMastered(hasQuery) {
+        if (activeTagFilter === "gray") return true;
+        if (activeTagFilter !== "all") return false;
+        return hasQuery ? true : showMastered;
       }
 
       function escapeHtml(s) {
-        return safeStr(s).replace(/[&<>"']/g, (m) => ({
-          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-        }[m]));
+        return safeStr(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
       }
 
       function render() {
         const q = norm(document.getElementById("q")?.value);
         const includeMastered = shouldShowMastered(Boolean(q));
-        syncMasteredCheckbox();
+        const chk = document.getElementById("showMasteredChk");
+        if (chk) { chk.checked = includeMastered; chk.disabled = activeTagFilter === "gray"; }
 
-        const merged = getMergedWords();
-        const hiddenMasteredCount = activeTagFilter === "all" && !q
-          ? merged.filter((w) => normalizeTag(w.tag) === "gray").length
-          : 0;
-
+        const pKeys = new Set(pendingWords.map((w) => norm(w.jp)));
+        const merged = [...pendingWords.map((w, i) => ({ ...w, _pendingIdx: i })), ...remoteWords.filter((w) => !pKeys.has(norm(w.jp)))];
         renderedWords = merged
           .filter((w) => {
-            const wordTag = normalizeTag(w.tag);
-            if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
-            if (!includeMastered && wordTag === "gray") return false;
+            const tag = normalizeTag(w.tag);
+            if (activeTagFilter !== "all" && tag !== activeTagFilter) return false;
+            if (!includeMastered && tag === "gray") return false;
             if (!q) return true;
-            const tagLabel = (TAG_META[wordTag] && TAG_META[wordTag].label) || "";
-            return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
+            return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, TAG_META[tag]?.label || ""].some((v) => norm(v).includes(q));
           })
           .map((w, idx) => ({ w, idx }))
-          .sort((a, b) => {
-            const diff = getSortPriority(a.w) - getSortPriority(b.w);
-            return diff !== 0 ? diff : a.idx - b.idx;
-          })
-          .map((entry) => entry.w);
+          .sort((a, b) => (getSortPriority(a.w) - getSortPriority(b.w)) || (a.idx - b.idx))
+          .map((e) => e.w);
 
         const list = document.getElementById("list");
         if (!renderedWords.length) {
-          const tip = hiddenMasteredCount > 0
-            ? `已隐藏 ${hiddenMasteredCount} 条已掌握词条；可勾选“显示已掌握”查看`
-            : "暂无词条；输入日文即可保存，或点“设置链接”同步表格";
-          list.innerHTML = q
-            ? `<div class="empty">未查到「${escapeHtml(document.getElementById("q").value.trim())}」；点右上角“直接保存”即可存入</div>`
-            : `<div class="empty">${tip}</div>`;
+          list.innerHTML = `<div class="empty">${q ? "未查到匹配词条" : "暂无词条"}</div>`;
           return;
         }
-
-        const hiddenNotice = !includeMastered && hiddenMasteredCount > 0
-          ? `<div class="meta"><span>已默认隐藏 ${hiddenMasteredCount} 条已掌握词条</span></div>`
-          : "";
-
-        list.innerHTML = hiddenNotice + renderedWords.map((w, renderIdx) => {
-          const missingCn = isMissingCn(w.cn);
-          const tagKey = normalizeTag(w.tag);
-          const meta = TAG_META[tagKey] || null;
-          const tagBadge = meta && meta.label
-            ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>`
-            : "";
+        list.innerHTML = renderedWords.map((w, i) => {
+          const missing = isMissingCn(w.cn);
+          const tag = normalizeTag(w.tag);
+          const meta = TAG_META[tag] || null;
           return `
-            <div class="card ${meta?.cardClass || ""}" role="button" tabindex="0" data-render-idx="${renderIdx}">
+            <div class="card ${meta?.cardClass || ""}" data-render-idx="${i}">
               <div class="card-top">
-                <div class="jp${missingCn ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
+                <div class="jp${missing ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
                 <div class="badges">
-                  ${tagBadge}
+                  ${meta && meta.label ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>` : ""}
                   <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
                 </div>
               </div>
-              ${missingCn ? "" : `<div class="cn">${escapeHtml(w.cn)}</div>`}
+              ${missing ? "" : `<div class="cn">${escapeHtml(w.cn)}</div>`}
               ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
               ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
               <div class="card-actions">
-                <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
-                ${missingCn ? `<button type="button" class="translate-word-btn" data-idx="${renderIdx}">联网翻译</button>` : ""}
-                ${w.source === "pending"
-                  ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
-                  : ""}
+                <button type="button" class="edit-word-btn" data-idx="${i}">修改</button>
+                ${w.source === "pending" ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>` : ""}
               </div>
             </div>
           `;
         }).join("");
       }
 
-      // 直接绑定核心按钮
-      document.getElementById("syncBtn").addEventListener("click", () => syncFromSheets());
-      document.getElementById("quickSaveBtn").addEventListener("click", quickSaveFromQuery);
-      document.getElementById("openAddBtn").addEventListener("click", () => {
-        clearAddForm();
-        togglePanel("addPanel");
-      });
-      document.getElementById("openCfgBtn").addEventListener("click", () => togglePanel("cfgPanel"));
-      document.getElementById("cancelCfgBtn").addEventListener("click", () => togglePanel("cfgPanel", { forceOpen: false }));
-      document.getElementById("saveCfgBtn").addEventListener("
+      function bindAll() {
+        const on = (id, fn) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener("click", (e) => { setStatus("点击：" + (el.textContent || id)); fn(e); });
+        };
+        on("syncBtn", () => syncFromSheets());
+        on("quickSaveBtn", () => saveWordPayload({ jp: document.getElementById("q").value }));
+        on("openAddBtn", () => { clearAddForm(); togglePanel("addPanel"); });
+        on("openCfgBtn", () => togglePanel("cfgPanel"));
+        on("cancelCfgBtn", () => togglePanel("cfgPanel", false));
+        on("saveCfgBtn", saveConfig);
+        on("cancelAddBtn", () => { clearAddForm(); togglePanel("addPanel", false); });
+        on("saveWordBtn", () => {
+          mergeRedDraftsIntoFields();
+          saveWordPayload({
+            jp: document.getElementById("inJp").value, cn: document.getElementById("inCn").value,
+            py: document.getElementById("inPy").value, note: document.getElementById("inNote").value,
+            tag: document.getElementById("inTag").value, originalJp: editingOriginalJp
+          });
+        });
+        on("trJaZhBtn", () => handleTranslate("ja2zh"));
+        on("trZhJaBtn", () => handleTranslate("zh2ja"));
+        on("trJaEnBtn", () => handleTranslate("ja2en"));
+        on("clearCnRedBtn", () => { cnRedDraft = ""; renderRedDrafts(); });
+        on("clearPyRedBtn", () => { pyRedDraft = ""; renderRedDrafts(); });
+        on("clearCacheBtn", () => {
+          remoteWords = []; pendingWords = []; editingOriginalJp = ""; cnRedDraft = ""; pyRedDraft = "";
+          [KEYS.cache, KEYS.pending, KEYS.syncTime].forEach(removeStorage);
+          renderRedDrafts(); render(); setStatus("已清空本地缓存");
+        });
+        document.getElementById("showMasteredChk")?.addEventListener("change", (e) => {
+          showMastered = Boolean(e.target.checked);
+          writeStorage(KEYS.showMastered, showMastered ? "1" : "0");
+          render();
+        });
+        document.getElementById("filterBar")?.addEventListener("click", (e) => {
+          const btn = e.target.closest(".filter-btn");
+          if (!btn) return;
+          activeTagFilter = btn.dataset.tag || "all";
+          document.querySelectorAll(".filter-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          render();
+        });
+        document.getElementById("list")?.addEventListener("click", (e) => {
+          const editBtn = e.target.closest(".edit-word-btn");
+          if (editBtn) { e.stopPropagation(); openEditWord(renderedWords[Number(editBtn.dataset.idx)]); return; }
+          const delBtn = e.target.closest(".del-pending-btn");
+          if (delBtn) { e.stopPropagation(); pendingWords.splice(Number(delBtn.dataset.idx), 1); writeStorage(KEYS.pending, JSON.stringify(pendingWords)); render(); return; }
+          const card = e.target.closest(".card[data-render-idx]");
+          if (card) openEditWord(renderedWords[Number(card.dataset.renderIdx)]);
+        });
+        const q = document.getElementById("q");
+        q?.addEventListener("input", render);
+        q?.addEventListener("compositionend", render);
+      }
+
+      document.getElementById("buildVer").textContent = "build: " + BUILD_TAG;
+      showMastered = readStorage(KEYS.showMastered, "0") === "1";
+      remoteWords = readJson(KEYS.cache, []);
+      pendingWords = readJson(KEYS.pending, []);
+      bindAll();
+      render();
+      setStatus("就绪（" + BUILD_TAG + "）");
+      syncFromSheets({ silent: true });
+    })();
+  </script>
+</body>
+</html>
