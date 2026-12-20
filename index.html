@@ -173,7 +173,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v7</span>
+        <span class="ver" id="buildVer">build: edit-v8</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -237,7 +237,7 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v7";
+      const BUILD_TAG = "edit-v8";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
         red: { label: "易混淆", badgeClass: "badge-red", cardClass: "" },
@@ -278,6 +278,12 @@
         if (v.includes("蓝") || v.includes("特别")) return "blue";
         if (v.includes("灰") || v.includes("掌握")) return "gray";
         return "none";
+      }
+
+      function getSortPriority(word) {
+        if (isMissingCn(word.cn)) return 0; // cn 为空/待补充释义：最上方
+        if (normalizeTag(word.tag) === "gray") return 2; // 已掌握：最下方
+        return 1; // 其他词条：中间
       }
 
       function setStatus(msg) {
@@ -633,13 +639,20 @@
 
       function render() {
         const q = norm(document.getElementById("q")?.value);
-        renderedWords = getMergedWords().filter((w) => {
-          const wordTag = normalizeTag(w.tag);
-          if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
-          if (!q) return true;
-          const tagLabel = TAG_META[wordTag]?.label || "";
-          return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
-        });
+        renderedWords = getMergedWords()
+          .filter((w) => {
+            const wordTag = normalizeTag(w.tag);
+            if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
+            if (!q) return true;
+            const tagLabel = TAG_META[wordTag]?.label || "";
+            return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
+          })
+          .map((w, idx) => ({ w, idx }))
+          .sort((a, b) => {
+            const diff = getSortPriority(a.w) - getSortPriority(b.w);
+            return diff !== 0 ? diff : a.idx - b.idx;
+          })
+          .map((entry) => entry.w);
 
         const list = document.getElementById("list");
         if (!renderedWords.length) {
