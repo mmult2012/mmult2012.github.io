@@ -14,6 +14,7 @@
       --text: #1f2937;
       --muted: #6b7280;
       --primary: #2563eb;
+      --danger: #dc2626;
       --border: #e5e7eb;
     }
     * { box-sizing: border-box; }
@@ -122,6 +123,7 @@
       gap: 8px;
     }
     .jp { font-size: 18px; font-weight: 700; }
+    .jp.missing-cn { color: var(--danger); }
     .tag {
       font-size: 11px;
       color: var(--muted);
@@ -143,7 +145,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v4</span>
+        <span class="ver" id="buildVer">build: edit-v5</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -190,7 +192,7 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v4";
+      const BUILD_TAG = "edit-v5";
       const DEFAULT_CN = "待补充释义";
       const KEYS = {
         csvUrl: "dict_sync_csv_url_v1",
@@ -208,6 +210,10 @@
 
       const safeStr = (v) => (v == null ? "" : String(v));
       const norm = (v) => safeStr(v).normalize("NFKC").trim().toLowerCase();
+      const isMissingCn = (cn) => {
+        const t = safeStr(cn).trim();
+        return !t || t === DEFAULT_CN;
+      };
 
       function setStatus(msg) {
         const el = document.getElementById("status");
@@ -281,7 +287,7 @@
         document.getElementById("addPanelTitle").textContent =
           `修改词条：${word.jp}（保存将覆盖同名 Sheets 行）`;
         document.getElementById("inJp").value = word.jp;
-        document.getElementById("inCn").value = word.cn === DEFAULT_CN ? "" : word.cn;
+        document.getElementById("inCn").value = isMissingCn(word.cn) ? "" : word.cn;
         document.getElementById("inPy").value = word.py || "";
         document.getElementById("inNote").value = word.note || "";
         togglePanel("addPanel", { forceOpen: true });
@@ -530,7 +536,7 @@
         const q = norm(document.getElementById("q")?.value);
         renderedWords = getMergedWords().filter((w) => {
           if (!q) return true;
-          return [w.jp, w.cn, w.py, w.note].some((v) => norm(v).includes(q));
+          return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note].some((v) => norm(v).includes(q));
         });
 
         const list = document.getElementById("list");
@@ -541,23 +547,26 @@
           return;
         }
 
-        list.innerHTML = renderedWords.map((w, renderIdx) => `
-          <div class="card" role="button" tabindex="0" data-render-idx="${renderIdx}">
-            <div class="card-top">
-              <div class="jp">${escapeHtml(w.jp)}</div>
-              <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
+        list.innerHTML = renderedWords.map((w, renderIdx) => {
+          const missingCn = isMissingCn(w.cn);
+          return `
+            <div class="card" role="button" tabindex="0" data-render-idx="${renderIdx}">
+              <div class="card-top">
+                <div class="jp${missingCn ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
+                <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
+              </div>
+              ${missingCn ? "" : `<div class="cn">${escapeHtml(w.cn)}</div>`}
+              ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
+              ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
+              <div class="card-actions">
+                <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
+                ${w.source === "pending"
+                  ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
+                  : ""}
+              </div>
             </div>
-            <div class="cn">${escapeHtml(w.cn)}</div>
-            ${w.py ? `<div class="py">${escapeHtml(w.py)}</div>` : ""}
-            ${w.note ? `<div class="note">${escapeHtml(w.note)}</div>` : ""}
-            <div class="card-actions">
-              <button type="button" class="edit-word-btn" data-idx="${renderIdx}">修改</button>
-              ${w.source === "pending"
-                ? `<button type="button" class="del-pending-btn" data-idx="${w._pendingIdx}">移除待同步</button>`
-                : ""}
-            </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       }
 
       const listEl = document.getElementById("list");
