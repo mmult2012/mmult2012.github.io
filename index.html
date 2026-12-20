@@ -77,6 +77,7 @@
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
+      align-items: center;
       margin-bottom: 10px;
     }
     .filter-btn {
@@ -90,6 +91,21 @@
       color: var(--primary);
       font-weight: 600;
     }
+    .toggle-mastered {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-mastered input { margin: 0; cursor: pointer; }
     .meta {
       display: flex;
       justify-content: space-between;
@@ -173,7 +189,7 @@
     <div class="header">
       <div class="title-wrap">
         <h1>随身词典（跨设备同步）</h1>
-        <span class="ver" id="buildVer">build: edit-v8</span>
+        <span class="ver" id="buildVer">build: edit-v9</span>
       </div>
       <div class="actions">
         <button type="button" class="primary" id="syncBtn">同步表格</button>
@@ -190,10 +206,14 @@
     <div class="filter-bar" id="filterBar">
       <button type="button" class="filter-btn active" data-tag="all">全部</button>
       <button type="button" class="filter-btn" data-tag="red">🔴 易混淆</button>
-      <button type="button" class="filter-btn" data-tag="yellow">🟡 词意特殊</button>
       <button type="button" class="filter-btn" data-tag="green">🟢 读音特殊</button>
+      <button type="button" class="filter-btn" data-tag="yellow">🟡 词意特殊</button>
       <button type="button" class="filter-btn" data-tag="blue">🔵 特别单词</button>
       <button type="button" class="filter-btn" data-tag="gray">⚪ 已掌握</button>
+      <label class="toggle-mastered" for="showMasteredChk">
+        <input type="checkbox" id="showMasteredChk" />
+        <span>显示已掌握</span>
+      </label>
     </div>
 
     <div class="meta">
@@ -220,10 +240,10 @@
       <select id="inTag">
         <option value="none">无标签</option>
         <option value="red">🔴 红色：容易混淆意思的词</option>
-        <option value="yellow">🟡 黄色：词意特殊的词</option>
         <option value="green">🟢 绿色：读音特殊的词</option>
+        <option value="yellow">🟡 黄色：词意特殊的词</option>
         <option value="blue">🔵 蓝色：特别单词</option>
-        <option value="gray">⚪ 灰色：已掌握的词（卡片浅灰底）</option>
+        <option value="gray">⚪ 灰色：已掌握的词（默认隐藏，卡片浅灰底）</option>
       </select>
       <textarea id="inNote" rows="2" placeholder="备注/例句（可选）"></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -237,14 +257,15 @@
 
   <script>
     (function () {
-      const BUILD_TAG = "edit-v8";
+      const BUILD_TAG = "edit-v9";
       const DEFAULT_CN = "待补充释义";
       const TAG_META = {
-        red: { label: "易混淆", badgeClass: "badge-red", cardClass: "" },
-        yellow: { label: "词意特殊", badgeClass: "badge-yellow", cardClass: "" },
-        green: { label: "读音特殊", badgeClass: "badge-green", cardClass: "" },
-        blue: { label: "特别单词", badgeClass: "badge-blue", cardClass: "" },
-        gray: { label: "已掌握", badgeClass: "badge-gray", cardClass: "tag-gray" }
+        red: { label: "易混淆", badgeClass: "badge-red", cardClass: "", rank: 1 },
+        green: { label: "读音特殊", badgeClass: "badge-green", cardClass: "", rank: 2 },
+        yellow: { label: "词意特殊", badgeClass: "badge-yellow", cardClass: "", rank: 3 },
+        blue: { label: "特别单词", badgeClass: "badge-blue", cardClass: "", rank: 4 },
+        none: { label: "", badgeClass: "", cardClass: "", rank: 5 },
+        gray: { label: "已掌握", badgeClass: "badge-gray", cardClass: "tag-gray", rank: 6 }
       };
       const KEYS = {
         csvUrl: "dict_sync_csv_url_v1",
@@ -252,7 +273,8 @@
         gasToken: "dict_sync_gas_token_v1",
         cache: "dict_sync_cache_v1",
         pending: "dict_sync_pending_v1",
-        syncTime: "dict_sync_time_v1"
+        syncTime: "dict_sync_time_v1",
+        showMastered: "dict_sync_show_mastered_v1"
       };
 
       let remoteWords = [];
@@ -260,6 +282,7 @@
       let renderedWords = [];
       let editingOriginalJp = "";
       let activeTagFilter = "all";
+      let showMastered = false;
 
       const safeStr = (v) => (v == null ? "" : String(v));
       const norm = (v) => safeStr(v).normalize("NFKC").trim().toLowerCase();
@@ -273,17 +296,32 @@
         if (!v || v === "none" || v === "无" || v === "无标签") return "none";
         if (TAG_META[v]) return v;
         if (v.includes("红") || v.includes("混淆")) return "red";
-        if (v.includes("黄") || v.includes("词意")) return "yellow";
         if (v.includes("绿") || v.includes("读音")) return "green";
+        if (v.includes("黄") || v.includes("词意")) return "yellow";
         if (v.includes("蓝") || v.includes("特别")) return "blue";
         if (v.includes("灰") || v.includes("掌握")) return "gray";
         return "none";
       }
 
       function getSortPriority(word) {
-        if (isMissingCn(word.cn)) return 0; // cn 为空/待补充释义：最上方
-        if (normalizeTag(word.tag) === "gray") return 2; // 已掌握：最下方
-        return 1; // 其他词条：中间
+        if (isMissingCn(word.cn)) return 0;
+        const tagKey = normalizeTag(word.tag);
+        return (TAG_META[tagKey] && TAG_META[tagKey].rank) || TAG_META.none.rank;
+      }
+
+      function shouldShowMastered(hasQuery) {
+        if (activeTagFilter === "gray") return true;
+        if (activeTagFilter !== "all") return false;
+        if (hasQuery) return true;
+        return showMastered;
+      }
+
+      function syncMasteredCheckbox() {
+        const chk = document.getElementById("showMasteredChk");
+        if (!chk) return;
+        const hasQuery = Boolean(norm(document.getElementById("q")?.value));
+        chk.checked = shouldShowMastered(hasQuery);
+        chk.disabled = activeTagFilter === "gray";
       }
 
       function setStatus(msg) {
@@ -639,12 +677,21 @@
 
       function render() {
         const q = norm(document.getElementById("q")?.value);
-        renderedWords = getMergedWords()
+        const includeMastered = shouldShowMastered(Boolean(q));
+        syncMasteredCheckbox();
+
+        const merged = getMergedWords();
+        const hiddenMasteredCount = activeTagFilter === "all" && !q
+          ? merged.filter((w) => normalizeTag(w.tag) === "gray").length
+          : 0;
+
+        renderedWords = merged
           .filter((w) => {
             const wordTag = normalizeTag(w.tag);
             if (activeTagFilter !== "all" && wordTag !== activeTagFilter) return false;
+            if (!includeMastered && wordTag === "gray") return false;
             if (!q) return true;
-            const tagLabel = TAG_META[wordTag]?.label || "";
+            const tagLabel = (TAG_META[wordTag] && TAG_META[wordTag].label) || "";
             return [w.jp, isMissingCn(w.cn) ? "" : w.cn, w.py, w.note, tagLabel].some((v) => norm(v).includes(q));
           })
           .map((w, idx) => ({ w, idx }))
@@ -656,22 +703,32 @@
 
         const list = document.getElementById("list");
         if (!renderedWords.length) {
+          const tip = hiddenMasteredCount > 0
+            ? `已隐藏 ${hiddenMasteredCount} 条已掌握词条；可勾选“显示已掌握”查看`
+            : "暂无词条；输入日文即可保存，或点“设置链接”同步表格";
           list.innerHTML = q
             ? `<div class="empty">未查到「${escapeHtml(document.getElementById("q").value.trim())}」；点右上角“直接保存”即可存入</div>`
-            : '<div class="empty">暂无词条；输入日文即可保存，或点“设置链接”同步表格</div>';
+            : `<div class="empty">${tip}</div>`;
           return;
         }
 
-        list.innerHTML = renderedWords.map((w, renderIdx) => {
+        const hiddenNotice = !includeMastered && hiddenMasteredCount > 0
+          ? `<div class="meta"><span>已默认隐藏 ${hiddenMasteredCount} 条已掌握词条</span></div>`
+          : "";
+
+        list.innerHTML = hiddenNotice + renderedWords.map((w, renderIdx) => {
           const missingCn = isMissingCn(w.cn);
           const tagKey = normalizeTag(w.tag);
           const meta = TAG_META[tagKey] || null;
+          const tagBadge = meta && meta.label
+            ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>`
+            : "";
           return `
             <div class="card ${meta?.cardClass || ""}" role="button" tabindex="0" data-render-idx="${renderIdx}">
               <div class="card-top">
                 <div class="jp${missingCn ? " missing-cn" : ""}">${escapeHtml(w.jp)}</div>
                 <div class="badges">
-                  ${meta ? `<span class="tag ${meta.badgeClass}">${meta.label}</span>` : ""}
+                  ${tagBadge}
                   <span class="tag">${w.source === "pending" ? "待同步" : "表格"}</span>
                 </div>
               </div>
@@ -699,6 +756,12 @@
         if (!Number.isNaN(idx) && renderedWords[idx]) {
           openEditWord(renderedWords[idx]);
         }
+      });
+
+      document.getElementById("showMasteredChk").addEventListener("change", (e) => {
+        showMastered = Boolean(e.target.checked);
+        writeStorage(KEYS.showMastered, showMastered ? "1" : "0");
+        render();
       });
 
       document.addEventListener("click", (e) => {
@@ -774,6 +837,7 @@
       });
 
       document.getElementById("buildVer").textContent = `build: ${BUILD_TAG}`;
+      showMastered = readStorage(KEYS.showMastered, "0") === "1";
       remoteWords = readJson(KEYS.cache, []);
       pendingWords = readJson(KEYS.pending, []);
       const lastSync = readStorage(KEYS.syncTime, "");
